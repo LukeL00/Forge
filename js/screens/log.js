@@ -196,14 +196,14 @@ export const session = {
     const w = l.workoutId && s.plan?.workouts.find(x => x.id === l.workoutId);
     if (w) for (const e of l.exercises) { const t = w.exercises?.find(x => x.exId === e.exId); if (t && !EX[e.exId].timed && e.sets.length >= t.sets && e.sets.every(x => x.r >= +String(t.reps).split('-').pop())) ins.push(['⬆️', `You hit every rep on ${esc(EX[e.exId].name)} — the weight goes up next time.`]); }
     if (l.rpe >= 9) ins.push(['😮‍💨', 'That felt very hard. If it keeps happening, lighten the next session or check sleep and food.']);
-    if (!ins.length) ins.push(['💪', `Solid session — ${doneSets(l)} sets and ${repsOf(l)} reps in ${dur(l.durationSec / 60)}.`]);
+    if (!ins.length) ins.push(['💪', `Solid session — ${doneSets(l)} sets and ${repsOf(l)} reps${l.durationSec ? ` in ${dur(l.durationSec / 60)}` : ''}.`]);
     return `<div class="screen">
       <div class="topbar"><button class="iconbtn" id="back" aria-label="Back">${icon('back')}</button><span class="grow"></span><button class="iconbtn" id="del" aria-label="Delete">${icon('trash', 18)}</button></div>
       ${isNew ? `<div class="card lime center"><div style="font-size:34px">${prs.length ? '🏆' : '💪'}</div><h2>${prs.length ? `${prs.length} new PR${prs.length > 1 ? 's' : ''}!` : 'Workout complete!'}</h2><p style="margin:6px 0 0">${w ? 'Ticked off your programme.' : 'Saved to your log.'}</p></div>` : ''}
       <div class="tiny">${esc(niceDate(l.date.slice(0, 10), { full: true, year: true }))} · ${l.date.slice(11, 16)}</div>
       <h1 style="margin:6px 0 16px">${esc(l.name)}</h1>
       <div class="grid2" style="margin-bottom:14px">
-        <div class="stat"><span>Duration</span><b>${dur(l.durationSec / 60)}</b></div><div class="stat"><span>Volume</span><b>${vol(v)}</b></div>
+        <div class="stat"><span>Duration</span><b>${l.durationSec ? dur(l.durationSec / 60) : "–"}</b></div><div class="stat"><span>Volume</span><b>${vol(v)}</b></div>
         <div class="stat"><span>Sets</span><b>${doneSets(l)}</b></div><div class="stat"><span>Reps</span><b>${repsOf(l)}</b></div></div>
       <div class="card"><h3>Insights</h3>${ins.map(i => `<div class="row gap" style="align-items:flex-start;margin-top:12px"><span style="font-size:18px">${i[0]}</span><p style="margin:0">${i[1]}</p></div>`).join('')}</div>
       <div class="card"><h3>Muscles worked</h3><div class="row wrap gap-s" style="margin-top:10px">${Object.entries(muscles).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="pill ${n >= 6 ? '' : 'gray'}">${MUSCLES[m]} · ${n % 1 ? n.toFixed(1) : n} set${n === 1 ? "" : "s"}</span>`).join('')}</div></div>

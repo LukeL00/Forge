@@ -1,5 +1,6 @@
 // Exercise database. equip: list of alternative kits; each kit lists everything required ([] = bodyweight only).
 // anchor: estimate starting e1RM from a profile lift (kg, per dumbbell for DB moves) when there's no history.
+// optional: can be logged and added by hand, but never picked when generating a programme.
 // stress: joints loaded heavily, used to steer around injuries.
 export const EQUIPMENT = {
   barbell: 'Barbell & plates', rack: 'Squat rack', bench: 'Bench', dumbbell: 'Dumbbells', kettlebell: 'Kettlebells',
@@ -78,18 +79,29 @@ export const EXERCISES = [
   X('oh-ext', 'Overhead triceps extension', 'triceps', ['triceps'], [['dumbbell'], ['cable']], { iso: true, anchor: ['bench', 0.2], cues: ['Elbows point forward', 'Deep stretch'] }),
   X('diamond', 'Close-grip push-up', 'triceps', ['triceps', 'chest'], [[]], { bw: true, stress: ['wrist'], cues: ['Hands under shoulders', 'Elbows brush ribs'] }),
   X('lat-raise', 'Lateral raise', 'delts', ['shoulders'], [['dumbbell'], ['cable'], ['band']], { iso: true, anchor: ['ohp', 0.12], cues: ['Lead with elbows', 'Stop at shoulder height', 'Slow lower'] }),
+  X('front-raise', 'Front raise', 'delts', ['shoulders'], [['dumbbell'], ['cable'], ['band']], { iso: true, optional: true, cues: ['Slight bend in the elbows', 'Stop at shoulder height', 'No swinging'] }),
   X('rear-fly', 'Rear-delt fly', 'delts', ['shoulders', 'back'], [['dumbbell'], ['band'], ['cable']], { iso: true, anchor: ['ohp', 0.1], cues: ['Hinge forward', 'Pinkies lead'] }),
   X('calf-raise', 'Standing calf raise', 'calves', ['calves'], [[], ['dumbbell'], ['machine']], { iso: true, cues: ['Full stretch at the bottom', 'Pause at the top'] }),
   X('farmer', 'Farmer’s carry', 'carry', ['forearms', 'core'], [['dumbbell'], ['kettlebell']], { timed: true, anchor: ['deadlift', 0.3], cues: ['Tall posture', 'Short quick steps', 'Crush the handles'] }),
 ];
 export const EX = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
 
+// Match exercise names from other apps or pasted text to ours.
+const NAME_MAP = [[/front squat/, 'front-squat'], [/goblet/, 'goblet-squat'], [/leg press/, 'leg-press'], [/pistol/, 'pistol'], [/squat/, 'back-squat'], [/romanian|rdl|stiff/, 'rdl'], [/deadlift/, 'deadlift'], [/hip thrust/, 'hip-thrust'], [/glute bridge/, 'glute-bridge'], [/leg curl|hamstring curl/, 'leg-curl'], [/swing/, 'kb-swing'],
+  [/incline.*(dumbbell|db)/, 'incline-db'], [/(dumbbell|db).*bench|bench.*(dumbbell|db)/, 'db-bench'], [/chest press/, 'chest-press'], [/bench/, 'bench'], [/fly|flye|pec deck/, 'cable-fly'], [/dip/, 'dip'], [/push.?up/, 'pushup'],
+  [/(dumbbell|db|seated).*(shoulder|overhead) press|arnold/, 'db-ohp'], [/overhead press|military|ohp|shoulder press/, 'ohp'], [/landmine/, 'landmine'],
+  [/(dumbbell|db|one.arm).*row/, 'db-row'], [/cable row|seated row/, 'cable-row'], [/inverted row/, 'inverted-row'], [/row/, 'bb-row'], [/face pull/, 'face-pull'],
+  [/chin.?up/, 'chinup'], [/pull.?up/, 'pullup'], [/pulldown|lat pull/, 'pulldown'], [/bulgarian|split squat/, 'bss'], [/lunge/, 'rev-lunge'], [/step.?up/, 'step-up'],
+  [/plank/, 'plank'], [/knee raise|leg raise/, 'hang-knee'], [/pallof/, 'pallof'], [/rollout|ab wheel/, 'ab-wheel'], [/hammer/, 'hammer-curl'], [/(barbell|ez).*curl/, 'bb-curl'], [/curl/, 'db-curl'],
+  [/pushdown|push down/, 'pushdown'], [/tricep|skull/, 'oh-ext'], [/lateral raise|side raise/, 'lat-raise'], [/front raise/, 'front-raise'], [/rear delt|reverse fly/, 'rear-fly'], [/calf/, 'calf-raise'], [/farmer/, 'farmer']];
+export const mapName = n => { const t = n.toLowerCase(); return NAME_MAP.find(([re]) => re.test(t))?.[1] || null; };
+
 export const available = (ex, kit) => ex.equip.some(opt => opt.every(item => kit.includes(item)));
 export const canLoad = (ex, kit) => !ex.timed && ex.equip.some(opt => opt.length && opt.every(item => kit.includes(item)));
 
 // Rank candidates for a pattern slot.
 export function pickExercise(pattern, role, kit, { avoid = [], variant = 0, exclude = [] } = {}) {
-  let c = EXERCISES.filter(e => e.pattern === pattern && available(e, kit) && !exclude.includes(e.id));
+  let c = EXERCISES.filter(e => e.pattern === pattern && !e.optional && available(e, kit) && !exclude.includes(e.id));
   if (!c.length) return null;
   const bandOnly = e => e.equip.every(o => o.includes('band'));
   const weighted = e => e.equip.some(o => o.length && o.every(i => kit.includes(i)));

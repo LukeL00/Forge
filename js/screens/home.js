@@ -52,6 +52,7 @@ export const home = {
         : `<div style="margin-top:14px"><div class="muted small">Today</div><h2 style="font-size:26px;margin:4px 0 6px;color:#fff">Rest day</h2><p class="muted" style="margin:0">Muscle is built while you recover. ${upcoming[0] ? `Next: <b style="color:#fff">${esc(upcoming[0].name)}</b> ${esc(niceDate(upcoming[0].date).toLowerCase())}.` : ''}</p></div>`}
         <div class="weekstrip">${strip}</div></div>` : ''}
       <button class="start-run" id="startW"><span class="dot">${icon('play', 18)}</span>${today && today.status === 'planned' && today.exercises?.length ? 'START WORKOUT' : 'START A WORKOUT'}</button>
+      <a class="btn ghost block" href="#/paste" style="margin-bottom:14px">Paste workout</a>
       <div class="grid2">
         <div class="card" style="margin:0;display:flex;align-items:center;gap:12px">${ring(weekW.length ? doneCount / weekW.length : 0, { size: 84, stroke: 9, label: `${doneCount}/${weekW.length}` })}
           <div><div class="tiny">Sessions</div><b style="font-size:20px">this week</b></div></div>

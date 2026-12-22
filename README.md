@@ -8,9 +8,10 @@ A strength-training coach built to the same design as GPFitness. It runs on one 
 - **Programme generator**: splits chosen by days per week (full body, upper/lower, PPL), Foundation → Build → Peak phases, a deload every 4th week, and an optional peak + test week. It picks exercises from your equipment and steers around injured joints.
 - **Auto-regulating loads**: targets come from your estimated 1RM. They update from every set you log, and weight goes up when you hit the top of the rep range.
 - **Workout logger**: weight/reps per set, previous performance, a rest timer with sound/vibration, add/remove sets, swap or add exercises, screen kept awake, and resume after closing.
+- **Paste workout**: paste a workout as text (`Lateral raise: 5kg x12, 7kg x12`) from Home. Pasting the same name and date again updates it.
 - **Session summary**: volume, sets, reps, PRs, muscles worked, insights and an e1RM chart per lift.
 - **Analytics**: strength trend per lift, weekly/monthly volume, sets per muscle, completion, consistency, a calendar heatmap, strength levels vs bodyweight and a PR list.
-- **Library**: 14 ready-made workouts and 60 exercises with cues and alternatives, filterable by muscle, equipment and difficulty.
+- **Library**: 14 ready-made workouts and 61 exercises with cues and alternatives, filterable by muscle, equipment and difficulty.
 - **Coach**: a built-in coach that uses your own data and can take actions; it can optionally use Claude with your own API key.
 - **Tools & test day**: countdown, opener/second/third attempts with warm-up ramps, peaking block, checklist, 1RM calculator with % table, and a plate calculator.
 - **Profile**: bodyweight log, units (kg/lb), Strong/Hevy CSV import, notifications, backup/restore, reset.
