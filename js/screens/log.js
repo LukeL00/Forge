@@ -203,7 +203,7 @@ export const session = {
       <div class="tiny">${esc(niceDate(l.date.slice(0, 10), { full: true, year: true }))} · ${l.date.slice(11, 16)}</div>
       <h1 style="margin:6px 0 16px">${esc(l.name)}</h1>
       <div class="grid2" style="margin-bottom:14px">
-        <div class="stat"><span>Duration</span><b>${dur(l.durationSec / 60)}</b></div><div class="stat"><span>Volume</span><b>${vol(v)}</b></div>
+        <div class="stat"><span>Duration</span><b>${l.durationSec ? dur(l.durationSec / 60) : "–"}</b></div><div class="stat"><span>Volume</span><b>${vol(v)}</b></div>
         <div class="stat"><span>Sets</span><b>${doneSets(l)}</b></div><div class="stat"><span>Reps</span><b>${repsOf(l)}</b></div></div>
       <div class="card"><h3>Insights</h3>${ins.map(i => `<div class="row gap" style="align-items:flex-start;margin-top:12px"><span style="font-size:18px">${i[0]}</span><p style="margin:0">${i[1]}</p></div>`).join('')}</div>
       <div class="card"><h3>Muscles worked</h3><div class="row wrap gap-s" style="margin-top:10px">${Object.entries(muscles).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="pill ${n >= 6 ? '' : 'gray'}">${MUSCLES[m]} · ${n % 1 ? n.toFixed(1) : n} set${n === 1 ? "" : "s"}</span>`).join('')}</div></div>
