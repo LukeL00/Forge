@@ -3,7 +3,7 @@
 //   Name: Shoulders
 //   Date: 2026-12-22
 //   Lateral raise: 5kg x12, 7kg x12
-import { iso, parseISO } from './engine.js';
+import { iso, parseISO, addDays, mondayOf } from './engine.js';
 import { EX, EXERCISES, mapName } from './exercises.js';
 
 const LB = 2.20462;
@@ -45,13 +45,32 @@ export function parseWorkoutText(text, { units = 'kg', today = iso(new Date()) }
 
 // One pasted workout per day and name, so pasting a longer version later updates it instead of duplicating it.
 export const pasteId = w => `paste-${w.date}-${w.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-export function savePasted(state, w, now = new Date()) {
+// Same kind of session: at least half the pasted exercises train a muscle the planned one is built around.
+const similar = (planned, w) => {
+  const main = new Set(planned.exercises.map(e => EX[e.exId]?.muscles[0]));
+  return w.exercises.filter(e => main.has(EX[e.exId].muscles[0])).length * 2 >= w.exercises.length;
+};
+// Planned sessions a pasted workout could count as: anything still to do that week, plus the one it's already linked to.
+export function planMatches(state, w) {
+  const linked = state.logs.find(l => l.id === pasteId(w))?.workoutId || null;
+  const mon = iso(mondayOf(parseISO(w.date))), sun = iso(addDays(parseISO(mon), 6));
+  const options = (state.plan?.workouts || []).filter(x => x.id === linked || (x.status === 'planned' && x.exercises?.length && x.type !== 'test' && x.date >= mon && x.date <= sun));
+  const pick = options.find(x => x.id === linked) || options.find(x => x.date === w.date && similar(x, w));
+  return { options, selected: pick?.id || null };
+}
+export function savePasted(state, w, { workoutId = null, now = new Date() } = {}) {
   const id = pasteId(w), i = state.logs.findIndex(l => l.id === id), old = state.logs[i];
+  const planned = state.plan?.workouts.find(x => x.id === workoutId);
   const time = w.date === iso(now) ? now.toTimeString().slice(0, 5) : '12:00';
   const log = {
-    id, date: old?.date || `${w.date}T${time}`, workoutId: null, name: w.name, type: 'custom', source: 'paste',
+    id, date: old?.date || `${w.date}T${time}`, workoutId: planned?.id || null, name: w.name, type: planned?.type || 'custom', source: 'paste', savedAt: now.getTime(),
     durationSec: 0, rpe: old?.rpe ?? null, notes: w.notes || old?.notes || '', exercises: w.exercises,
   };
   if (old) state.logs[i] = log; else state.logs.push(log);
+  // Tick off the planned session, and release any other one this workout was linked to before.
+  for (const x of state.plan?.workouts || []) {
+    if (x === planned) { x.status = 'done'; x.logId = id; }
+    else if (x.logId === id) { x.status = 'planned'; delete x.logId; }
+  }
   return log;
 }

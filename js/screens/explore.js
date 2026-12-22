@@ -6,7 +6,7 @@ import { iso, addDays, e1rmFor, estimateDuration, targetLoad } from '../engine.j
 import { EXERCISES, EX, MUSCLES, EQUIPMENT, PATTERNS, available, alternatives } from '../exercises.js';
 import { TEMPLATES } from '../library.js';
 import { addWorkout } from './plan.js';
-import { e1rmSeries, personalRecords } from '../stats.js';
+import { e1rmSeries, personalRecords, repRecords } from '../stats.js';
 
 let tab = 'workouts';
 const F = { muscle: 'all', mine: true, level: 0 };
@@ -80,14 +80,15 @@ export const exerciseDetail = {
     const s = store.get(), e = EX[id];
     if (!e) return `<div class="screen"><div class="topbar"><a class="iconbtn" href="#/explore">${icon('back')}</a></div><div class="card empty"><h3>Exercise not found</h3></div></div>`;
     const ser = e1rmSeries(id, s.logs), pr = personalRecords(s.logs).find(r => r.exId === id), est = e.timed ? null : e1rmFor(id, s.profile, s.logs, 26);
-    const kit = s.profile.kit || [];
+    const kit = s.profile.kit || [], reps = e.timed ? [] : repRecords(id, s.logs);
     return `<div class="screen"><div class="topbar"><button class="iconbtn" onclick="history.back()">${icon('back')}</button></div>
       <div class="tiny">${PATTERNS[e.pattern]}${e.main ? ' · Main lift' : ''}</div><h1 style="margin:6px 0 12px">${esc(e.name)}</h1>
       <div class="row wrap gap-s" style="margin-bottom:14px">${e.muscles.map((m, i) => `<span class="pill ${i ? 'gray' : ''}">${MUSCLES[m]}</span>`).join('')}</div>
       <div class="card"><h3>How to do it</h3><ol style="margin:10px 0 0;padding-left:20px;line-height:1.7">${e.cues.map(c => `<li>${esc(c)}</li>`).join('')}</ol></div>
       <div class="card"><h3>Equipment</h3><p style="margin:6px 0 0">${e.equip.map(o => o.length ? o.map(i => EQUIPMENT[i]).join(' + ') : 'Bodyweight').join(' <span class="muted">or</span> ')}</p>${available(e, kit) ? '' : '<p class="small" style="color:var(--danger);margin:6px 0 0">Not available with your equipment.</p>'}</div>
-      ${est || pr ? `<div class="card"><h3>Your numbers</h3>${est ? `<div class="kv"><span>Estimated 1RM</span><b>${wt(est.kg, 0)}${est.est ? ' <span class="muted small">est.</span>' : ''}</b></div>` : ''}${pr ? `<div class="kv"><span>Heaviest set</span><b>${wt(pr.heavy)}</b></div><div class="kv"><span>Most reps</span><b>${pr.reps}</b></div>` : ''}
-        ${ser.length >= 2 ? `<div style="margin-top:10px">${lineChart(ser.slice(-20).map(p => ({ label: p.date.slice(5).split('-').reverse().join('/'), value: wNum(p.value), tip: `${p.date}: ${wt(p.value, 1)}` })), { height: 130, fmt: v => v.toFixed(0), color: 'var(--lime)' })}</div>` : ''}</div>` : ''}
+      ${est || pr ? `<div class="card"><h3>Your numbers</h3>${est ? `<div class="kv"><span>Estimated 1RM</span><b>${wt(est.kg, est.kg < 30 ? 1 : 0)}${est.est ? ' <span class="muted small">est.</span>' : ''}</b></div>` : ''}${pr ? `<div class="kv"><span>Heaviest set</span><b>${wt(pr.heavy)}</b></div><div class="kv"><span>Most reps</span><b>${pr.reps}</b></div>` : ''}
+        ${ser.length >= 2 ? `<div style="margin-top:10px">${lineChart(ser.slice(-20).map(p => ({ label: p.date.slice(5).split('-').reverse().join('/'), value: wNum(p.value), tip: `${p.date}: ${wt(p.value, 1)}` })), { height: 130, fmt: v => v.toFixed(v < 30 ? 1 : 0), color: 'var(--lime)' })}</div>` : ''}</div>` : ''}
+      ${reps.length ? `<div class="card"><h3>Best reps at each weight</h3>${reps.slice(0, 10).map(r => `<div class="kv"><span>${wt(r.w)} <span class="muted small">${esc(niceDate(r.date, { full: true, year: true }))}</span></span><b>${r.r} reps</b></div>`).join('')}</div>` : ''}
       ${alternatives(id, kit).length ? `<div class="section-title"><h3>Alternatives</h3></div>${alternatives(id, kit).map(a => `<a class="wrow" href="#/exercise/${a.id}"><span class="wbar" style="background:var(--accent)"></span><div class="wbody"><div class="wname">${esc(a.name)}</div></div>${icon('chev', 18)}</a>`).join('')}` : ''}
     </div>`;
   },

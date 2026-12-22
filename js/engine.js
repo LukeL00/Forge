@@ -1,5 +1,5 @@
 // Strength science: e1RM, load prescription and programme generation.
-import { EX, pickExercise, canLoad } from './exercises.js';
+import { EX, pickExercise, canLoad, usesDumbbells } from './exercises.js';
 
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const DAY_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -29,11 +29,41 @@ export const daysBetween = (a, b) => Math.round((parseISO(iso(b)) - parseISO(iso
 
 // ---------- strength maths ----------
 export const epley = (w, r) => r <= 0 || w <= 0 ? 0 : r === 1 ? w : w * (1 + r / 30);
+// Epley up to 12 reps, then a flatter curve: high-rep sets count towards trends without inflating them.
+export const MAX_EST_REPS = 30;
+export const estMax = (w, r) => r <= 12 ? epley(w, r) : w <= 0 || r > MAX_EST_REPS ? 0 : w * (1.4 + (r - 12) / 45);
 export const repsAt = (pct) => Math.max(1, Math.round(30 * (1 / pct - 1))); // reps possible at % of 1RM
 export const pctFor = reps => 1 / (1 + reps / 30);
 export function roundLoad(kg, ex, units = 'kg') {
   const step = units === 'lb' ? (ex?.equip?.[0]?.includes('dumbbell') ? 5 : 5) / 2.20462 : ex?.equip?.[0]?.includes('dumbbell') ? 2 : ex?.equip?.[0]?.includes('barbell') ? 2.5 : 2.5;
   return Math.max(0, Math.round(kg / step) * step);
+}
+
+// ---------- dumbbells ----------
+// profile.dumbbells lists what one dumbbell can weigh (kg). Until it's set, move in 2 kg (5 lb) steps from the last weight used.
+const dbStep = profile => profile.units === 'lb' ? 5 / 2.20462 : 2;
+export function nearestDumbbell(kg, profile) {
+  const list = profile.dumbbells || [], step = dbStep(profile);
+  if (!list.length) return Math.max(step, Math.round(kg / step) * step);
+  return list.reduce((best, w) => Math.abs(w - kg) < Math.abs(best - kg) - 1e-6 ? w : best, list[0]);
+}
+// Next weight up (dir 1) or down (dir -1); null when there isn't one.
+export function stepDumbbell(kg, dir, profile) {
+  const list = profile.dumbbells || [], step = dbStep(profile);
+  if (!list.length) return dir > 0 ? kg + step : kg > step + 0.01 ? kg - step : null;
+  return (dir > 0 ? list.find(w => w > kg + 0.01) : list.findLast(w => w < kg - 0.01)) ?? null;
+}
+// "5, 7, 9" or "5-25 step 2.5" (or both) → sorted numbers, in whatever unit was typed. null if any part can't be read.
+export function parseWeights(text) {
+  const out = [], n = '(\\d+(?:\\.\\d+)?)';
+  let rest = String(text).toLowerCase().replace(/kgs?|lbs?/g, ' ').replace(/[–—]/g, '-');
+  rest = rest.replace(new RegExp(`${n}\\s*(?:-|to)\\s*${n}\\s*(?:step|by|in|every)\\s*${n}`, 'g'), (_, a, b, s) => {
+    if (+s > 0 && (+b - +a) / +s <= 200) for (let i = 0; +a + i * +s <= +b + 1e-9; i++) out.push(+(+a + i * +s).toFixed(3));
+    else out.push(NaN);
+    return ' ';
+  });
+  for (const p of rest.split(/[,;\s]+/).filter(Boolean)) out.push(new RegExp(`^${n}$`).test(p) ? +p : NaN);
+  return out.some(x => !(x > 0)) ? null : [...new Set(out)].sort((a, b) => a - b);
 }
 
 const STD = { // bodyweight multiples (male) by experience; female ×0.65 (×0.55 upper body)
@@ -54,19 +84,27 @@ export function profileE1rm(profile, lift) {
 // Best e1RM for an exercise: recent logs first, then profile anchors.
 export function e1rmFor(exId, profile, logs = [], weeks = 10) {
   const cutoff = iso(addDays(new Date(), -7 * weeks));
-  let best = 0;
-  for (const l of logs) if (l.date >= cutoff) for (const e of l.exercises) if (e.exId === exId) for (const s of e.sets) if (s.done && s.r <= 12) best = Math.max(best, epley(s.w, s.r));
+  let best = 0, high = 0; // sets over 12 reps are a rougher guide, so only use them when there's nothing heavier
+  for (const l of logs) if (l.date >= cutoff) for (const e of l.exercises) if (e.exId === exId) for (const s of e.sets) if (s.done) { if (s.r <= 12) best = Math.max(best, epley(s.w, s.r)); else high = Math.max(high, estMax(s.w, s.r)); }
+  best = best || high;
   if (best) return { kg: best, est: false, src: 'history' };
   const ex = EX[exId];
   const liftKey = Object.entries(MAIN_LIFTS).find(([, id]) => id === exId)?.[0];
   if (liftKey) return { ...profileE1rm(profile, liftKey), src: 'profile' };
-  if (ex?.anchor) { const a = profileE1rm(profile, ex.anchor[0]); return { kg: a.kg * ex.anchor[1], est: true, src: 'anchor' }; }
+  const anchor = ex?.anchor || ex?.start;
+  if (anchor) { const a = profileE1rm(profile, anchor[0]); return { kg: a.kg * anchor[1], est: true, src: 'anchor' }; }
   return null;
 }
 
-export function lastSets(exId, logs) {
-  for (let i = logs.length - 1; i >= 0; i--) { const e = logs[i].exercises.find(x => x.exId === exId && x.sets.some(s => s.done)); if (e) return { date: logs[i].date, sets: e.sets.filter(s => s.done) }; }
-  return null;
+// Most recent sets by date (pasted and imported workouts can be saved out of order). working: ignore deload and lightened sessions.
+export function lastSets(exId, logs, { working = false } = {}) {
+  let last = null;
+  for (const l of logs) {
+    if ((last && l.date < last.date) || (working && l.type === 'deload')) continue;
+    const e = l.exercises.find(x => x.exId === exId && !(working && x.easy) && x.sets.some(s => s.done));
+    if (e) last = { date: l.date, sets: e.sets.filter(s => s.done) };
+  }
+  return last;
 }
 
 // Target load for a prescription: % based if pct given; else repeat last load, +progress if top of range was hit.
@@ -74,9 +112,12 @@ export function targetLoad(item, profile, logs) {
   const ex = EX[item.exId]; if (!ex || ex.timed) return null;
   const kit = profile.kit || [];
   if (!ex.bw && !canLoad(ex, kit)) return null; // bodyweight version only with this kit
+  const kitDb = usesDumbbells(ex, kit);
+  if (kitDb && !ex.bw) return dumbbellTarget(item, profile, logs);
   if (ex.bw && !item.pct) {
     const last = lastSets(item.exId, logs);
     const addW = last ? Math.max(...last.sets.map(s => s.w || 0)) : 0;
+    if (addW > 0 && kitDb) return { ...dumbbellTarget(item, profile, logs), note: 'added' };
     return addW > 0 ? { kg: addW, note: 'added' } : null;
   }
   const top = topReps(item.reps);
@@ -92,6 +133,32 @@ export function targetLoad(item, profile, logs) {
   }
   const e = e1rmFor(item.exId, profile, logs); if (!e) return null;
   return { kg: roundLoad(e.kg * pctFor(top + (item.rir ?? 2)), ex), est: true };
+}
+// Dumbbell jumps are big, so build reps first: move up one weight only after every top-weight set reaches the top of the range.
+function dumbbellTarget(item, profile, logs) {
+  const top = topReps(item.reps), last = lastSets(item.exId, logs, { working: true });
+  const w = last ? Math.max(...last.sets.map(s => s.w || 0)) : 0;
+  if (!w) {
+    const e = e1rmFor(item.exId, profile, logs);
+    return e ? { kg: nearestDumbbell(e.kg * pctFor(top + (item.rir ?? 2)), profile), est: true } : null;
+  }
+  const now = profile.dumbbells?.length ? nearestDumbbell(w, profile) : w;
+  if (item.easy) return { kg: stepDumbbell(now, -1, profile) ?? now, easy: true };
+  const work = last.sets.filter(s => Math.abs((s.w || 0) - w) < 0.01);
+  const hitTop = work.length >= Math.min(2, item.sets || 2) && work.every(s => s.r >= top);
+  const up = hitTop ? stepDumbbell(w, 1, profile) : null;
+  if (up) return { kg: up, progressed: true, from: w };
+  return { kg: now, atMax: hitTop, same: Math.abs(now - w) < 0.01 };
+}
+// Reps to start each set from: what you did last time at this weight, otherwise the bottom of the range.
+export function startReps(item, target, logs, setIndex) {
+  const ex = EX[item.exId], low = lowReps(item.reps);
+  if (ex.timed) return low;
+  if (item.reps === 'max') return '';
+  if (item.easy || !(ex.bw || target?.same)) return low;
+  const last = lastSets(item.exId, logs, { working: true }); if (!last) return low;
+  const w = target?.kg || 0, at = last.sets.filter(s => Math.abs((s.w || 0) - w) < 0.01);
+  return at.length ? at[Math.min(setIndex, at.length - 1)].r : low;
 }
 export const topReps = reps => { const m = String(reps).match(/(\d+)\D*$/); return m ? +m[1] : 8; };
 export const lowReps = reps => { const m = String(reps).match(/^(\d+)/); return m ? +m[1] : 8; };
@@ -190,7 +257,7 @@ function buildSession(tpl, { goal, kit, avoid, schemePhase, inPhase, deload, slo
   const sch = SCHEMES[goal] || SCHEMES.general, rest = REST[goal] || REST.general;
   const used = [], exercises = [];
   for (const [pattern, role, variant = 0] of tpl.slots.slice(0, slots)) {
-    const ex = pickExercise(pattern, role === 'main' ? 'main' : 'acc', kit, { avoid, variant: variant + (pplRound ? 1 : 0), exclude: used });
+    const ex = pickExercise(pattern, role === 'main' ? 'main' : 'acc', kit, { avoid, variant: variant + (pplRound ? 1 : 0), exclude: used, preferLoaded: goal !== 'calisthenics' });
     if (!ex) continue;
     used.push(ex.id);
     const ri = role === 'main' ? 0 : role === 'sec' ? 1 : 2;
@@ -200,11 +267,12 @@ function buildSession(tpl, { goal, kit, avoid, schemePhase, inPhase, deload, slo
     if (ex.bw || ex.iso || ex.ballistic || !pct || ri === 2 || !canLoad(ex, kit) || !(ex.main || ex.anchor)) pct = null;
     if (ex.id === 'deadlift' && typeof reps === 'number' && reps > 8) { reps = 8; if (pct) pct = Math.min(0.8, pct + 0.04); }
     if (ex.bw && typeof reps === 'number') reps = ex.level >= 2 ? `${Math.max(3, reps - 3)}-${reps + 2}` : `${reps}-${reps + 4}`;
+    if (!ex.bw && usesDumbbells(ex, kit)) { pct = null; if (typeof reps === 'number') reps = reps >= 8 ? `${reps - 2}-${reps + 2}` : `${reps}-${reps + 3}`; }
     if (ex.timed) reps = ex.pattern === 'carry' ? '30-40 m' : schemePhase === 'Peak' ? '45-60 s' : '30-45 s';
     if (deload) { sets = Math.max(2, Math.round(sets * 0.6)); if (pct) pct = Math.max(0.55, pct - 0.12); }
     if (sharpen && pct) { sets = 2; reps = 3; pct = 0.75; }
     const rir = deload ? 4 : pct ? Math.max(0, repsAt(pct) - (typeof reps === 'number' ? reps : lowReps(reps))) : schemePhase === 'Peak' ? 1 : 2;
-    exercises.push({ exId: ex.id, sets, reps: String(reps), pct, rir: Math.min(4, rir), rest: rest[ri], role });
+    exercises.push({ exId: ex.id, sets, reps: String(reps), pct, rir: Math.min(4, rir), rest: rest[ri], role, ...(deload ? { easy: true } : {}) });
   }
   const type = deload ? 'deload' : goal === 'calisthenics' ? 'skill' : goal === 'fatloss' ? 'circuit' : goal === 'muscle' ? 'hypertrophy' : goal === 'general' ? 'general' : 'strength';
   const first = EX[exercises[0]?.exId];
@@ -251,7 +319,7 @@ export function estimateDuration(wo) {
 export function scaleWeek(plan, weekStartIso, factor) { // factor < 1 → fewer sets, lighter
   const end = iso(addDays(parseISO(weekStartIso), 6));
   for (const w of plan.workouts) if (w.date >= weekStartIso && w.date <= end && w.status === 'planned' && w.exercises?.length && w.type !== 'test') {
-    for (const e of w.exercises) { e.sets = Math.max(2, Math.round(e.sets * factor)); if (e.pct) e.pct = Math.max(0.5, +(e.pct - 0.07).toFixed(3)); e.rir = Math.min(4, (e.rir ?? 2) + 1); }
+    for (const e of w.exercises) { e.sets = Math.max(2, Math.round(e.sets * factor)); if (e.pct) e.pct = Math.max(0.5, +(e.pct - 0.07).toFixed(3)); e.rir = Math.min(4, (e.rir ?? 2) + 1); if (factor < 1) e.easy = true; }
     w.durationMin = estimateDuration(w);
   }
 }

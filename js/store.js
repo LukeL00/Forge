@@ -35,7 +35,7 @@ export function emptyData(name) {
     plan: null,
     logs: [],
     bodyweight: [],
-    settings: { notifications: false, reminderTime: '18:00', coachKey: '', coachModel: 'claude-sonnet-5-5', restSound: true },
+    settings: { notifications: false, reminderTime: '18:00', coachKey: '', coachModel: 'claude-sonnet-5-5', restSound: true, lastBackup: '', backupSnooze: '', dbSnooze: '' },
     testChecklist: {},
     coachChat: [],
   };
@@ -63,8 +63,22 @@ export const store = {
     const data = obj.data || obj;
     if (!data.profile || !Array.isArray(data.logs)) throw new Error('That file isn’t a Forge backup.');
     const d = emptyData(data.profile.name);
-    state = { ...d, ...data, settings: { ...d.settings, ...data.settings } };
+    state = { ...d, ...data, settings: { ...d.settings, ...data.settings, lastBackup: new Date().toISOString() } };
     this.save();
   },
 };
 export { newId };
+
+// ---------- keeping the data safe ----------
+// Ask the browser not to clear Forge's storage when the phone runs low on space. Android decides without a prompt.
+export async function protectStorage() {
+  try { return !!navigator.storage?.persist && ((await navigator.storage.persisted()) || (await navigator.storage.persist())); } catch { return false; }
+}
+// Due after 5 workouts since the last backup, or 2 weeks if there's anything new.
+export function backupDue(s, now = Date.now()) {
+  const { lastBackup, backupSnooze } = s.settings;
+  if (backupSnooze && now < Date.parse(backupSnooze)) return null;
+  const last = lastBackup ? Date.parse(lastBackup) : 0, savedAt = l => l.savedAt || Date.parse(l.date) || 0;
+  const fresh = s.logs.filter(l => savedAt(l) > last).length;
+  return fresh >= 5 || (last && fresh && now - last > 14 * 864e5) ? { fresh } : null;
+}

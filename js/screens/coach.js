@@ -15,7 +15,7 @@ export function coachContext(s) {
   const p = s.profile, plan = s.plan, wk = currentWeek(plan), tw = todaysWorkout(plan);
   const recent = sortedLogs(s.logs).slice(0, 8), weeks = weekTotals(s.logs, 6), ms = muscleSets(s.logs, 7);
   return [
-    `Lifter: ${p.name}${p.age ? `, age ${p.age}` : ''}${p.gender ? `, ${p.gender}` : ''}${p.bodyweight ? `, bodyweight ${p.bodyweight.toFixed(1)} kg` : ''}. Experience: ${p.experience}. Goal: ${GOAL_LABEL[p.goal]}. Equipment: ${(p.kit || []).join(', ') || 'bodyweight only'}. Injuries/limitations: ${p.injuries || 'none'}.`,
+    `Lifter: ${p.name}${p.age ? `, age ${p.age}` : ''}${p.gender ? `, ${p.gender}` : ''}${p.bodyweight ? `, bodyweight ${p.bodyweight.toFixed(1)} kg` : ''}. Experience: ${p.experience}. Goal: ${GOAL_LABEL[p.goal]}. Equipment: ${(p.kit || []).join(', ') || 'bodyweight only'}${p.dumbbells?.length ? ` (each dumbbell can be set to ${p.dumbbells.join(', ')} kg)` : ''}. Injuries/limitations: ${p.injuries || 'none'}.`,
     `Estimated 1RMs: ${lifts(s) || 'unknown'}. Max pull-ups: ${p.maxPullups ?? 'unknown'}.`,
     plan ? `Programme: ${plan.weeks.length} weeks, ${plan.split}, ${p.sessionMin} min sessions${wk ? `; currently week ${wk.index} (${wk.phase})` : ''}${plan.testDate ? `; test day ${plan.testDate} (${daysTo(plan.testDate)} days)` : ''}. Completion: ${completion(plan).rate == null ? 'n/a' : Math.round(completion(plan).rate * 100) + '%'}. Missed & unresolved: ${missedWorkouts(plan).length}.` : 'No programme.',
     `Today: ${tw ? `${tw.name} (${tw.status}): ${(tw.exercises || []).map(e => { const t = targetLoad(e, p, s.logs); return `${EX[e.exId].name} ${e.sets}x${e.reps}${t ? ` @ ${t.kg} kg` : ''}`; }).join('; ')}` : 'rest day'}.`,

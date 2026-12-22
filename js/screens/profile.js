@@ -1,4 +1,4 @@
-import { store, newId, resetAll } from '../store.js';
+import { store, newId, resetAll, protectStorage } from '../store.js';
 import { rerender, go } from '../nav.js';
 import { esc, icon, toast, confirmSheet, sheet, closeSheet, download, pickFile, niceDate, wt, wNum, fromUnit, vol, U, todayISO, $, $$ } from '../ui.js';
 import { lineChart } from '../charts.js';
@@ -6,6 +6,12 @@ import { GOAL_LABEL, LIFT_LABEL, DAY_NAMES, iso, addDays, parseISO, epley, daysB
 import { EQUIPMENT, EX, mapName } from '../exercises.js';
 import { totals, weekStreak } from '../stats.js';
 import { rebuildPlan } from './plan.js';
+
+// Save every workout, the programme and settings to a file in Downloads.
+export function exportBackup() {
+  store.update(s => { s.settings.lastBackup = new Date().toISOString(); s.settings.backupSnooze = ''; });
+  download(`forge-backup-${iso(new Date())}.json`, store.exportJSON()); toast('Backup downloaded.', 'ok');
+}
 
 const back = `<button class="iconbtn" onclick="history.back()" aria-label="Back">${icon('back')}</button>`;
 
@@ -28,7 +34,7 @@ export const profile = {
       <div class="card"><div class="row between"><h3>Bodyweight</h3><button class="btn sm" id="bwAdd">Log weight</button></div>
         ${bw.length >= 2 ? `<div style="margin-top:10px">${lineChart(bw.slice(-30).map(x => ({ label: x.date.slice(5).split('-').reverse().join('/'), value: wNum(x.kg), tip: `${niceDate(x.date, { full: true })}: ${wt(x.kg)}` })), { height: 120, fmt: v => v.toFixed(1), color: 'var(--accent)' })}</div>` : `<p class="small muted" style="margin:8px 0 0">${bw.length ? 'Log again to see your trend.' : 'Track your bodyweight to see trends and strength-to-weight levels.'}</p>`}</div>
       <div class="section-title"><h3>Training</h3></div>
-      <div class="list">${li('#/prefs', 'plan', 'Programme settings', `${p.daysPerWeek || '–'} days · ${p.sessionMin || 60} min${p.testDate ? ' · test ' + niceDate(p.testDate, { full: true }) : ''}`)}${li('#/history', 'clock', 'Training history', `${t.count} workouts`)}${li('#/test', 'calc', 'Tools & test day')}</div>
+      <div class="list">${li('#/prefs', 'plan', 'Programme settings', `${p.daysPerWeek || '–'} days · ${p.sessionMin || 60} min${p.testDate ? ' · test ' + niceDate(p.testDate, { full: true }) : ''}`)}${(p.kit || []).includes('dumbbell') ? li('#/dumbbells', 'dumbbell', 'Dumbbell weights', p.dumbbells?.length ? p.dumbbells.map(w => +wNum(w).toFixed(2)).join(', ') + ' ' + U() : 'Not set') : ''}${li('#/history', 'clock', 'Training history', `${t.count} workouts`)}${li('#/test', 'calc', 'Tools & test day')}</div>
       <div class="section-title"><h3>App</h3></div>
       <div class="list">
         ${li('#/imports', 'dumbbell', 'Import workouts', 'From Strong or Hevy')}
@@ -38,10 +44,10 @@ export const profile = {
         <label class="li"><span class="ic">${icon('timer', 18)}</span><span class="tx"><b>Rest timer sound</b><small>Beep and vibrate when rest is over</small></span><span class="switch"><input type="checkbox" id="snd" ${s.settings.restSound ? 'checked' : ''}><i></i></span></label></div>
       <div class="section-title"><h3>Your data</h3></div>
       <div class="list">
-        <button class="li" id="exp"><span class="ic">⬇️</span><span class="tx"><b>Export backup</b><small>Download all your data as a file</small></span></button>
+        <button class="li" id="exp"><span class="ic">⬇️</span><span class="tx"><b>Export backup</b><small>${s.settings.lastBackup ? `Last backup ${esc(niceDate(iso(new Date(s.settings.lastBackup))).toLowerCase())}` : 'Never backed up'}</small></span></button>
         <button class="li" id="imp"><span class="ic">⬆️</span><span class="tx"><b>Restore from backup</b><small>Replace data on this device</small></span></button>
         <button class="li" id="reset"><span class="ic">🗑️</span><span class="tx"><b style="color:var(--danger)">Reset app</b><small>Erase your programme, workouts and settings</small></span></button></div>
-      <p class="small muted center">Forge · your data stays on this device</p></div>`;
+      <p class="small muted center">Forge · your data stays on this device<br><span id="prot"></span></p></div>`;
   },
   mount(root) {
     $$('[data-u]', root).forEach(b => b.onclick = () => { store.update(s => { s.profile.units = b.dataset.u; }); rerender(); });
@@ -49,7 +55,8 @@ export const profile = {
     $('#bwAdd', root).onclick = () => sheet(`<h3>Log bodyweight</h3><div class="grid2"><label class="field"><span>Weight (${U()})</span><input class="input" id="bwv" type="number" inputmode="decimal" step="0.1"></label><label class="field"><span>Date</span><input class="input" id="bwd" type="date" max="${todayISO()}" value="${todayISO()}"></label></div><p class="err" id="bwe"></p><button class="btn block" id="bwGo">Save</button>`, {
       onMount(el) { el.querySelector('#bwGo').onclick = () => { const kg = fromUnit(+el.querySelector('#bwv').value), d = el.querySelector('#bwd').value; if (!(kg >= 30 && kg <= 250)) return el.querySelector('#bwe').textContent = 'Enter a realistic bodyweight.'; store.update(s => { s.bodyweight = s.bodyweight.filter(x => x.date !== d); s.bodyweight.push({ date: d, kg }); const last = [...s.bodyweight].sort((a, b) => a.date.localeCompare(b.date)).at(-1); s.profile.bodyweight = last.kg; }); closeSheet(); toast('Bodyweight saved.', 'ok'); rerender(); }; },
     });
-    $('#exp', root).onclick = () => { download(`forge-backup-${iso(new Date())}.json`, store.exportJSON()); toast('Backup downloaded.', 'ok'); };
+    protectStorage().then(ok => { const el = $('#prot', root); if (el) el.textContent = ok ? 'Protected from automatic clean-up' : 'Your browser may clear it if the phone runs low on space, so keep backups'; });
+    $('#exp', root).onclick = () => { exportBackup(); rerender(); };
     $('#imp', root).onclick = async () => {
       const f = await pickFile('.json,application/json'); if (!f) return;
       if (!(await confirmSheet('Restore this backup?', 'Your current data on this device will be replaced.', 'Restore'))) return;
