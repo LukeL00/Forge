@@ -5,6 +5,7 @@ import { onboarding } from './screens/onboarding.js';
 import { home, todaysWorkout } from './screens/home.js';
 import { planScreen, workoutScreen } from './screens/plan.js';
 import { logger, session } from './screens/log.js';
+import { paste } from './screens/paste.js';
 import { progress, historyScreen } from './screens/progress.js';
 import { explore, templateDetail, exerciseDetail } from './screens/explore.js';
 import { coach } from './screens/coach.js';
@@ -13,7 +14,7 @@ import { profile, editProfile, prefs, imports, notifications, coachSettings, sho
 
 const ROUTES = [
   ['/onboarding', onboarding], ['/home', home], ['/plan', planScreen], ['/workout/:id', workoutScreen],
-  ['/log', logger], ['/log/:wid', logger], ['/session/:id', session],
+  ['/log', logger], ['/log/:wid', logger], ['/session/:id', session], ['/paste', paste],
   ['/progress', progress], ['/history', historyScreen], ['/explore', explore], ['/template/:id', templateDetail], ['/exercise/:id', exerciseDetail],
   ['/coach', coach], ['/test', testScreen], ['/profile', profile], ['/profile/edit', editProfile], ['/prefs', prefs],
   ['/imports', imports], ['/notifications', notifications], ['/coach-settings', coachSettings],

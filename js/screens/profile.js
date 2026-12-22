@@ -3,7 +3,7 @@ import { rerender, go } from '../nav.js';
 import { esc, icon, toast, confirmSheet, sheet, closeSheet, download, pickFile, niceDate, wt, wNum, fromUnit, vol, U, todayISO, $, $$ } from '../ui.js';
 import { lineChart } from '../charts.js';
 import { GOAL_LABEL, LIFT_LABEL, DAY_NAMES, iso, addDays, parseISO, epley, daysBetween } from '../engine.js';
-import { EQUIPMENT, EX } from '../exercises.js';
+import { EQUIPMENT, EX, mapName } from '../exercises.js';
 import { totals, weekStreak } from '../stats.js';
 import { rebuildPlan } from './plan.js';
 
@@ -120,14 +120,6 @@ export const prefs = {
 };
 
 // ---------- imports from Strong / Hevy ----------
-const NAME_MAP = [[/front squat/, 'front-squat'], [/goblet/, 'goblet-squat'], [/leg press/, 'leg-press'], [/pistol/, 'pistol'], [/squat/, 'back-squat'], [/romanian|rdl|stiff/, 'rdl'], [/deadlift/, 'deadlift'], [/hip thrust/, 'hip-thrust'], [/glute bridge/, 'glute-bridge'], [/leg curl|hamstring curl/, 'leg-curl'], [/swing/, 'kb-swing'],
-  [/incline.*(dumbbell|db)/, 'incline-db'], [/(dumbbell|db).*bench|bench.*(dumbbell|db)/, 'db-bench'], [/chest press/, 'chest-press'], [/bench/, 'bench'], [/fly|flye|pec deck/, 'cable-fly'], [/dip/, 'dip'], [/push.?up/, 'pushup'],
-  [/(dumbbell|db|seated).*(shoulder|overhead) press|arnold/, 'db-ohp'], [/overhead press|military|ohp|shoulder press/, 'ohp'], [/landmine/, 'landmine'],
-  [/(dumbbell|db|one.arm).*row/, 'db-row'], [/cable row|seated row/, 'cable-row'], [/inverted row/, 'inverted-row'], [/row/, 'bb-row'], [/face pull/, 'face-pull'],
-  [/chin.?up/, 'chinup'], [/pull.?up/, 'pullup'], [/pulldown|lat pull/, 'pulldown'], [/bulgarian|split squat/, 'bss'], [/lunge/, 'rev-lunge'], [/step.?up/, 'step-up'],
-  [/plank/, 'plank'], [/knee raise|leg raise/, 'hang-knee'], [/pallof/, 'pallof'], [/rollout|ab wheel/, 'ab-wheel'], [/hammer/, 'hammer-curl'], [/(barbell|ez).*curl/, 'bb-curl'], [/curl/, 'db-curl'],
-  [/pushdown|push down/, 'pushdown'], [/tricep|skull/, 'oh-ext'], [/lateral raise|side raise/, 'lat-raise'], [/rear delt|reverse fly/, 'rear-fly'], [/calf/, 'calf-raise'], [/farmer/, 'farmer']];
-const mapName = n => { const t = n.toLowerCase(); return NAME_MAP.find(([re]) => re.test(t))?.[1] || null; };
 function parseCsv(text) {
   const rows = []; let row = [], cur = '', q = false;
   for (let i = 0; i < text.length; i++) {

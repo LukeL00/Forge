@@ -196,7 +196,7 @@ export const session = {
     const w = l.workoutId && s.plan?.workouts.find(x => x.id === l.workoutId);
     if (w) for (const e of l.exercises) { const t = w.exercises?.find(x => x.exId === e.exId); if (t && !EX[e.exId].timed && e.sets.length >= t.sets && e.sets.every(x => x.r >= +String(t.reps).split('-').pop())) ins.push(['⬆️', `You hit every rep on ${esc(EX[e.exId].name)} — the weight goes up next time.`]); }
     if (l.rpe >= 9) ins.push(['😮‍💨', 'That felt very hard. If it keeps happening, lighten the next session or check sleep and food.']);
-    if (!ins.length) ins.push(['💪', `Solid session — ${doneSets(l)} sets and ${repsOf(l)} reps in ${dur(l.durationSec / 60)}.`]);
+    if (!ins.length) ins.push(['💪', `Solid session — ${doneSets(l)} sets and ${repsOf(l)} reps${l.durationSec ? ` in ${dur(l.durationSec / 60)}` : ''}.`]);
     return `<div class="screen">
       <div class="topbar"><button class="iconbtn" id="back" aria-label="Back">${icon('back')}</button><span class="grow"></span><button class="iconbtn" id="del" aria-label="Delete">${icon('trash', 18)}</button></div>
       ${isNew ? `<div class="card lime center"><div style="font-size:34px">${prs.length ? '🏆' : '💪'}</div><h2>${prs.length ? `${prs.length} new PR${prs.length > 1 ? 's' : ''}!` : 'Workout complete!'}</h2><p style="margin:6px 0 0">${w ? 'Ticked off your programme.' : 'Saved to your log.'}</p></div>` : ''}
