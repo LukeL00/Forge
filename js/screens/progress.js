@@ -30,7 +30,7 @@ export const progress = {
 
       ${liftSel ? `<div class="card"><div class="row between"><h3>Strength trend</h3><span class="small muted">estimated 1RM</span></div>
         <div class="chips" style="margin:12px -18px 10px">${tracked.slice(0, 12).map(id => `<button class="fchip ${id === liftSel ? 'on' : ''}" data-lift="${id}">${esc(EX[id].name)}</button>`).join('')}</div>
-        ${lineChart(ser.slice(-24).map(pt => ({ label: lbl(pt.date), value: wNum(pt.value), tip: `${lbl(pt.date)}: ${wt(pt.value, 1)}` })), { fmt: v => v.toFixed(0), color: 'var(--lime)' })}
+        ${lineChart(ser.slice(-24).map(pt => ({ label: lbl(pt.date), value: wNum(pt.value), tip: `${lbl(pt.date)}: ${wt(pt.value, 1)}` })), { fmt: v => v.toFixed(v < 30 ? 1 : 0), color: 'var(--lime)' })}
         ${ser.length >= 2 ? `<p class="small muted" style="margin:8px 0 0">${ser.at(-1).value >= ser[0].value ? '▲' : '▼'} ${wt(Math.abs(ser.at(-1).value - ser[0].value), 1)} since ${esc(niceDate(ser[0].date, { full: true }))}</p>` : ''}</div>` : ''}
 
       <div class="card"><div class="row between"><h3>Weekly volume</h3><span class="small muted">${U()} lifted</span></div><div style="margin-top:12px">${barChart(wk.map(w => ({ label: lbl(w.start), value: wNum(w.volume), tip: `w/c ${lbl(w.start)}: ${vol(w.volume)} · ${w.sets} sets · ${w.count} workouts` })), { height: 150, color: 'var(--accent)' })}</div></div>
@@ -50,7 +50,7 @@ export const progress = {
         ${Object.entries(MAIN_LIFTS).map(([k, id]) => { const e = e1rmFor(id, p, logs, 26), lv = e && strengthLevel(k, e.kg, p); return `<div class="kv" style="border-color:rgba(255,255,255,.1)"><span>${LIFT_LABEL[k]}</span><span><b>${e ? wt(e.kg, 0) : '–'}</b>${e?.est ? ' <span class="muted small">est.</span>' : ''}${lv ? ` <span class="pill" style="margin-left:6px">${lv.level} · ${lv.ratio.toFixed(2)}×</span>` : ''}</span></div>`; }).join('')}</div>
 
       <div class="section-title"><h3>Personal records</h3><span class="small muted">best estimated 1RM</span></div>
-      <div class="list">${recs.length ? recs.slice(0, 15).map(r => `<a class="li" href="#/session/${r.logId}"><span class="ic">🏆</span><span class="tx"><b>${esc(EX[r.exId]?.name || r.exId)}</b><small>${esc(niceDate(r.date, { full: true, year: true }))} · heaviest ${wt(r.heavy)}</small></span><b>${wt(r.e1rm, 0)}</b></a>`).join('') : '<div class="li"><span class="tx"><small>Log weighted sets to start setting records.</small></span></div>'}</div>
+      <div class="list">${recs.length ? recs.slice(0, 15).map(r => `<a class="li" href="#/session/${r.logId}"><span class="ic">🏆</span><span class="tx"><b>${esc(EX[r.exId]?.name || r.exId)}</b><small>${esc(niceDate(r.date, { full: true, year: true }))} · heaviest ${wt(r.heavy)}</small></span><b>${wt(r.e1rm, r.e1rm < 30 ? 1 : 0)}</b></a>`).join('') : '<div class="li"><span class="tx"><small>Log weighted sets to start setting records.</small></span></div>'}</div>
     </div>`;
   },
   mount(root) {

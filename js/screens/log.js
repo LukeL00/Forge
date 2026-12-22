@@ -2,8 +2,8 @@ import { store, newId } from '../store.js';
 import { rerender, go } from '../nav.js';
 import { esc, icon, toast, confirmSheet, sheet, closeSheet, todayISO, niceDate, wt, wNum, fromUnit, U, vol, dur, typeChip, $ } from '../ui.js';
 import { lineChart } from '../charts.js';
-import { targetLoad, lastSets, lowReps, epley, fmtTime, fmtRest, TYPE_META } from '../engine.js';
-import { EX, MUSCLES } from '../exercises.js';
+import { targetLoad, startReps, lastSets, topReps, estMax, fmtTime, fmtRest, TYPE_META } from '../engine.js';
+import { EX, MUSCLES, usesDumbbells } from '../exercises.js';
 import { prsIn, volumeOf, doneSets, repsOf, bestSetE1rm, e1rmSeries, sortedLogs } from '../stats.js';
 import { swapSheet, addExerciseSheet } from './plan.js';
 
@@ -20,9 +20,8 @@ function fromWorkout(w, s) {
 }
 function newEntry(e, s) {
   const ex = EX[e.exId], t = targetLoad(e, s.profile, s.logs), last = lastSets(e.exId, s.logs);
-  const r = ex.timed ? lowReps(e.reps) : e.reps === 'max' ? '' : lowReps(e.reps);
   const w = t ? t.kg : ex.bw ? 0 : last ? Math.max(...last.sets.map(x => x.w || 0)) : '';
-  return { exId: e.exId, target: { sets: e.sets, reps: e.reps, rest: e.rest || 90, rir: e.rir, pct: e.pct }, sets: Array.from({ length: e.sets }, () => ({ w, r, done: false })) };
+  return { exId: e.exId, target: { sets: e.sets, reps: e.reps, rest: e.rest || 90, rir: e.rir, pct: e.pct, ...(e.easy ? { easy: true } : {}) }, sets: Array.from({ length: e.sets }, (_, j) => ({ w, r: startReps(e, t, s.logs, j), done: false })) };
 }
 
 async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch { /* unsupported */ } }
@@ -92,12 +91,24 @@ export const logger = {
   unmount() { clearInterval(tick); },
 };
 
+// One line on what to aim for today, based on last time.
+function hint(e, s) {
+  const ex = EX[e.exId], item = { ...e.target, exId: e.exId }, t = targetLoad(item, s.profile, s.logs);
+  if (t?.easy) return `Lighter on purpose: ${wt(t.kg)}, stop well short of failure.`;
+  if (t?.from) return `Up from ${wt(t.from)}. Fewer reps is fine, build them back up.`;
+  if (t?.atMax) return 'Heaviest weight you have. Keep adding reps, or slow the lowering.';
+  if (t?.same) return `Beat last time by a rep. Weight goes up when every set reaches ${topReps(e.target.reps)}.`;
+  if (ex.bw && !ex.timed && !e.target.easy && lastSets(e.exId, s.logs)) return 'Beat last time by a rep.';
+  return '';
+}
+
 function exCard(e, i, s) {
   const ex = EX[e.exId], last = lastSets(e.exId, s.logs), unit = ex.timed ? (ex.pattern === 'carry' ? 'm' : 's') : 'reps';
   const allDone = e.sets.every(x => x.done);
   return `<div class="ex-card ${allDone ? 'done' : ''}">
     <div class="ex-head"><div class="grow"><h3>${esc(ex.name)}</h3><div class="tgt">Target ${e.target.sets} × ${esc(e.target.reps)}${e.target.rir != null && e.target.reps !== 'max' ? ` · ${e.target.rir} in reserve` : ''} · rest ${fmtRest(e.target.rest)}</div>
-      ${last ? `<div class="tgt">Last time: ${last.sets.map(x => `${x.w ? wNum(x.w).toFixed(U() === 'lb' ? 0 : 1).replace(/\.0$/, '') + '×' : ''}${x.r}`).join(', ')}</div>` : ''}</div>
+      ${last ? `<div class="tgt">Last time: ${last.sets.map(x => `${x.w ? wNum(x.w).toFixed(U() === 'lb' ? 0 : 1).replace(/\.0$/, '') + '×' : ''}${x.r}`).join(', ')}</div>` : ''}
+      ${hint(e, s) ? `<div class="tgt"><b>${esc(hint(e, s))}</b></div>` : ''}</div>
       <button class="iconbtn" data-exmenu="${i}" style="width:36px;height:36px" aria-label="Exercise options">•••</button></div>
     <div class="setrow hdr"><span>Set</span><span class="center">${ex.bw ? `+${U()}` : U()}</span><span class="center">${unit}</span><span></span></div>
     ${e.sets.map((x, j) => `<div class="setrow ${x.done ? 'ok' : ''}"><span class="no">${j + 1}</span>
@@ -163,9 +174,9 @@ async function finish() {
       el.querySelector('#fGo').onclick = () => {
         const date = el.querySelector('#fDate').value || todayISO();
         const log = {
-          id: L.id, date: `${date}T${new Date(L.startedAt).toTimeString().slice(0, 5)}`, workoutId: L.workoutId, name: L.name, type: L.type,
+          id: L.id, date: `${date}T${new Date(L.startedAt).toTimeString().slice(0, 5)}`, workoutId: L.workoutId, name: L.name, type: L.type, savedAt: Date.now(),
           durationSec: Math.round((Date.now() - L.startedAt) / 1000), rpe, notes: L.notes.trim(),
-          exercises: L.exercises.map(e => ({ exId: e.exId, sets: e.sets.filter(x => x.done).map(x => ({ w: +x.w || 0, r: +x.r || 0, done: true })) })).filter(e => e.sets.length),
+          exercises: L.exercises.map(e => ({ exId: e.exId, ...(e.target.easy ? { easy: true } : {}), sets: e.sets.filter(x => x.done).map(x => ({ w: +x.w || 0, r: +x.r || 0, done: true })) })).filter(e => e.sets.length),
         };
         store.update(st => {
           st.logs.push(log);
@@ -180,6 +191,14 @@ async function finish() {
 function cleanup() { clearInterval(tick); try { wakeLock?.release(); } catch { /* */ } L = null; localStorage.removeItem(ACTIVE); }
 export const hasActive = () => !!load();
 
+// Will the next session be heavier because of this one?
+function goesUp(item, e, log, profile) {
+  if (EX[e.exId].timed || EX[e.exId].bw) return false;
+  const t = targetLoad(item, profile, [log]);
+  if (t?.progressed) return true;
+  return !!item.pct && !usesDumbbells(EX[e.exId], profile.kit || []) && e.sets.length >= item.sets && e.sets.every(x => x.r >= topReps(item.reps));
+}
+
 // ---------- session summary ----------
 export const session = {
   tab: 'progress',
@@ -191,10 +210,10 @@ export const session = {
     const v = volumeOf(l), pv = prev ? volumeOf(prev) : 0;
     const muscles = {}; for (const e of l.exercises) EX[e.exId]?.muscles.forEach((m, i) => { muscles[m] = (muscles[m] || 0) + e.sets.length * (i ? 0.5 : 1); });
     const ins = [];
-    if (prs.length) prs.forEach(p => ins.push(['🏆', p.kind === 'reps' ? `<b>Rep PR</b> on ${esc(EX[p.exId].name)}: ${p.value} reps (was ${p.prev}).` : `<b>New estimated 1RM</b> on ${esc(EX[p.exId].name)}: ${wt(p.value, 1)} (was ${wt(p.prev, 1)}).`]));
+    if (prs.length) prs.forEach(p => ins.push(['🏆', p.kind === 'repsAt' ? `<b>Rep PR</b> on ${esc(EX[p.exId].name)}: ${p.value} reps at ${wt(p.w)} (was ${p.prev}).` : p.kind === 'reps' ? `<b>Rep PR</b> on ${esc(EX[p.exId].name)}: ${p.value} reps (was ${p.prev}).` : `<b>New estimated 1RM</b> on ${esc(EX[p.exId].name)}: ${wt(p.value, 1)} (was ${wt(p.prev, 1)}).`]));
     if (prev && pv) ins.push([v >= pv ? '📈' : '📉', `Volume ${v >= pv ? 'up' : 'down'} ${Math.abs(Math.round((v - pv) / pv * 100))}% on your last ${esc(l.name)} (${vol(pv)} → ${vol(v)}).`]);
     const w = l.workoutId && s.plan?.workouts.find(x => x.id === l.workoutId);
-    if (w) for (const e of l.exercises) { const t = w.exercises?.find(x => x.exId === e.exId); if (t && !EX[e.exId].timed && e.sets.length >= t.sets && e.sets.every(x => x.r >= +String(t.reps).split('-').pop())) ins.push(['⬆️', `You hit every rep on ${esc(EX[e.exId].name)} — the weight goes up next time.`]); }
+    if (w) for (const e of l.exercises) { const t = w.exercises?.find(x => x.exId === e.exId); if (t && goesUp(t, e, l, s.profile)) ins.push(['⬆️', `You hit every rep on ${esc(EX[e.exId].name)} — the weight goes up next time.`]); }
     if (l.rpe >= 9) ins.push(['😮‍💨', 'That felt very hard. If it keeps happening, lighten the next session or check sleep and food.']);
     if (!ins.length) ins.push(['💪', `Solid session — ${doneSets(l)} sets and ${repsOf(l)} reps${l.durationSec ? ` in ${dur(l.durationSec / 60)}` : ''}.`]);
     return `<div class="screen">
@@ -208,8 +227,8 @@ export const session = {
       <div class="card"><h3>Insights</h3>${ins.map(i => `<div class="row gap" style="align-items:flex-start;margin-top:12px"><span style="font-size:18px">${i[0]}</span><p style="margin:0">${i[1]}</p></div>`).join('')}</div>
       <div class="card"><h3>Muscles worked</h3><div class="row wrap gap-s" style="margin-top:10px">${Object.entries(muscles).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="pill ${n >= 6 ? '' : 'gray'}">${MUSCLES[m]} · ${n % 1 ? n.toFixed(1) : n} set${n === 1 ? "" : "s"}</span>`).join('')}</div></div>
       ${l.exercises.map(e => { const ex = EX[e.exId], b = bestSetE1rm(e.sets), ser = e1rmSeries(e.exId, s.logs); return `<div class="card"><div class="row between"><h3>${esc(ex.name)}</h3>${b ? `<span class="pill gray">e1RM ${wt(b, 1)}</span>` : ''}</div>
-        <table class="t" style="margin-top:6px"><tbody>${e.sets.map((x, j) => `<tr><td class="muted">${j + 1}</td><td><b>${x.w ? wt(x.w) : ex.bw ? 'Bodyweight' : '—'}</b></td><td>${x.r} ${ex.timed ? (ex.pattern === 'carry' ? 'm' : 's') : 'reps'}</td><td class="muted">${x.w && x.r <= 12 ? wt(epley(x.w, x.r), 0) : ''}</td></tr>`).join('')}</tbody></table>
-        ${ser.length >= 3 ? `<div style="margin-top:8px">${lineChart(ser.slice(-12).map(p => ({ label: p.date.slice(5).split('-').reverse().join('/'), value: wNum(p.value), tip: `${p.date}: ${wt(p.value, 1)}` })), { height: 110, fmt: v => v.toFixed(0) })}</div>` : ''}</div>`; }).join('')}
+        <table class="t" style="margin-top:6px"><tbody>${e.sets.map((x, j) => `<tr><td class="muted">${j + 1}</td><td><b>${x.w ? wt(x.w) : ex.bw ? 'Bodyweight' : '—'}</b></td><td>${x.r} ${ex.timed ? (ex.pattern === 'carry' ? 'm' : 's') : 'reps'}</td><td class="muted">${!ex.timed && estMax(x.w, x.r) ? wt(estMax(x.w, x.r), x.w < 20 ? 1 : 0) : ''}</td></tr>`).join('')}</tbody></table>
+        ${ser.length >= 3 ? `<div style="margin-top:8px">${lineChart(ser.slice(-12).map(p => ({ label: p.date.slice(5).split('-').reverse().join('/'), value: wNum(p.value), tip: `${p.date}: ${wt(p.value, 1)}` })), { height: 110, fmt: v => v.toFixed(v < 30 ? 1 : 0) })}</div>` : ''}</div>`; }).join('')}
       <div class="card"><h3>Notes</h3><label class="field" style="margin-top:10px"><span>Effort (1–10)</span><div class="row gap-s wrap">${[5, 6, 7, 8, 9, 10].map(n => `<button class="fchip ${l.rpe === n ? 'on' : ''}" data-r="${n}">${n}</button>`).join('')}</div></label>
         <textarea class="input" id="notes" placeholder="How did it feel?">${esc(l.notes || '')}</textarea><button class="btn sm" id="saveN" style="margin-top:10px">Save</button></div>
       ${w ? `<a class="card row gap" href="#/workout/${w.id}">${typeChip(w.type)}<b class="grow">Planned: ${esc(w.name)}</b>${icon('chev')}</a>` : ''}

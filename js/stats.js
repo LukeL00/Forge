@@ -1,5 +1,5 @@
 // Derived analytics from training logs and plan.
-import { iso, parseISO, addDays, mondayOf, epley, daysBetween } from './engine.js';
+import { iso, parseISO, addDays, mondayOf, estMax, daysBetween } from './engine.js';
 import { EX } from './exercises.js';
 
 export const sortedLogs = logs => [...logs].sort((a, b) => b.date.localeCompare(a.date));
@@ -32,7 +32,19 @@ export function weekStreak(logs, today = new Date()) {
   for (; i >= 0 && w[i].count > 0; i--) n++;
   return n;
 }
-export const bestSetE1rm = sets => Math.max(0, ...sets.filter(s => s.done && s.r <= 12 && s.w > 0).map(s => epley(s.w, s.r)));
+export const bestSetE1rm = sets => Math.max(0, ...sets.filter(s => s.done && s.w > 0).map(s => estMax(s.w, s.r)));
+
+const sameW = (a, b) => Math.abs((a || 0) - (b || 0)) < 0.05;
+const loadedSets = (exId, logs) => logs.flatMap(l => l.exercises.filter(x => x.exId === exId).flatMap(x => x.sets.filter(s => s.done && s.w > 0 && s.r > 0).map(s => ({ w: s.w, r: s.r, date: day(l) }))));
+// Most reps ever done at each weight, heaviest first.
+export function repRecords(exId, logs) {
+  const out = [];
+  for (const s of loadedSets(exId, [...logs].sort((a, b) => a.date.localeCompare(b.date)))) {
+    const b = out.find(x => sameW(x.w, s.w));
+    if (!b) out.push({ ...s }); else if (s.r > b.r) Object.assign(b, { r: s.r, date: s.date });
+  }
+  return out.sort((a, b) => b.w - a.w);
+}
 
 export function e1rmSeries(exId, logs) {
   return [...logs].sort((a, b) => a.date.localeCompare(b.date)).map(l => {
@@ -54,7 +66,7 @@ export function personalRecords(logs) {
   return [...best.values()].filter(b => b.e1rm || b.reps);
 }
 
-// PRs set in a given log (e1RM above everything before it).
+// PRs set in a given log: more reps at a weight used before, or an estimated 1RM above everything before it.
 export function prsIn(log, logs) {
   const before = logs.filter(l => l.date < log.date && l.id !== log.id), out = [];
   for (const e of log.exercises) {
@@ -65,7 +77,12 @@ export function prsIn(log, logs) {
       continue;
     }
     const prev = Math.max(0, ...before.flatMap(l => l.exercises.filter(x => x.exId === e.exId).map(x => bestSetE1rm(x.sets))));
-    if (prev > 0 && v > prev + 0.1) out.push({ exId: e.exId, kind: 'e1rm', value: v, prev });
+    if (EX[e.exId]?.timed) continue;
+    const old = loadedSets(e.exId, before);
+    const rep = repRecords(e.exId, [{ ...log, exercises: [e] }]).map(s => ({ ...s, prev: Math.max(0, ...old.filter(o => sameW(o.w, s.w)).map(o => o.r)) }))
+      .find(s => s.prev > 0 && s.r > s.prev && !old.some(o => o.w > s.w && o.r >= s.r));
+    if (rep) out.push({ exId: e.exId, kind: 'repsAt', w: rep.w, value: rep.r, prev: rep.prev });
+    if (prev > 0 && v > prev + 0.1 && !(rep && Math.abs(estMax(rep.w, rep.r) - v) < 0.01)) out.push({ exId: e.exId, kind: 'e1rm', value: v, prev });
   }
   return out;
 }

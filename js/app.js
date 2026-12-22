@@ -1,4 +1,4 @@
-import { store, localId } from './store.js';
+import { store, localId, protectStorage } from './store.js';
 import { setRenderer } from './nav.js';
 import { icon, setUnitsSource, toast, todayISO } from './ui.js';
 import { onboarding } from './screens/onboarding.js';
@@ -10,13 +10,14 @@ import { progress, historyScreen } from './screens/progress.js';
 import { explore, templateDetail, exerciseDetail } from './screens/explore.js';
 import { coach } from './screens/coach.js';
 import { testScreen } from './screens/test.js';
+import { dumbbells } from './screens/dumbbells.js';
 import { profile, editProfile, prefs, imports, notifications, coachSettings, showNotification } from './screens/profile.js';
 
 const ROUTES = [
   ['/onboarding', onboarding], ['/home', home], ['/plan', planScreen], ['/workout/:id', workoutScreen],
   ['/log', logger], ['/log/:wid', logger], ['/session/:id', session], ['/paste', paste],
   ['/progress', progress], ['/history', historyScreen], ['/explore', explore], ['/template/:id', templateDetail], ['/exercise/:id', exerciseDetail],
-  ['/coach', coach], ['/test', testScreen], ['/profile', profile], ['/profile/edit', editProfile], ['/prefs', prefs],
+  ['/coach', coach], ['/test', testScreen], ['/profile', profile], ['/profile/edit', editProfile], ['/prefs', prefs], ['/dumbbells', dumbbells],
   ['/imports', imports], ['/notifications', notifications], ['/coach-settings', coachSettings],
 ];
 const TABS = [['home', 'Home', '#/home'], ['plan', 'Plan', '#/plan'], ['explore', 'Explore', '#/explore'], ['progress', 'Progress', '#/progress'], ['profile', 'Profile', '#/profile']];
@@ -88,6 +89,7 @@ window.addEventListener('unhandledrejection', e => toast(e.reason?.message || 'S
 store.load(localId());
 render();
 lastPath = location.hash.split('?')[0];
+if (store.get().profile.onboarded) protectStorage();
 
 // Reminder: shown on open after the reminder time if today's run isn't done.
 (function remind() {
