@@ -1,6 +1,7 @@
 import { store } from '../store.js';
 import { esc, icon, toast, U, wNum, fromUnit, wt, $, $$ } from '../ui.js';
 import { generatePlan, GOAL_LABEL, LIFT_LABEL, DAY_NAMES, DAY_LONG, parseISO, daysBetween, iso, addDays, epley, SPLIT_LABEL, profileE1rm } from '../engine.js';
+import { syncRuns } from '../running.js';
 import { EQUIPMENT } from '../exercises.js';
 
 const KITS = {
@@ -129,7 +130,7 @@ async function runBuild(root) {
   };
   let plan;
   try { plan = generatePlan(profile); } catch (e) { console.error(e); toast('Something went wrong building your programme. Please try again.', 'err'); step--; root.innerHTML = onboarding.render(); onboarding.mount(root); return; }
-  store.update(s => { s.profile = profile; s.plan = plan; if (profile.bodyweight && !s.bodyweight.length) s.bodyweight.push({ date: iso(new Date()), kg: profile.bodyweight }); });
+  store.update(s => { s.profile = profile; s.plan = plan; syncRuns(s); if (profile.bodyweight && !s.bodyweight.length) s.bodyweight.push({ date: iso(new Date()), kg: profile.bodyweight }); });
   draft = null; step = 0;
   const phases = [...new Set(plan.weeks.map(w => w.phase))];
   root.innerHTML = `<div class="screen"><p class="tiny" style="margin-top:20px">Your programme is ready</p>

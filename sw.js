@@ -1,8 +1,8 @@
-const CACHE = 'forge-v3';
+const CACHE = 'forge-v4';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './css/app.css',
-  './js/app.js', './js/nav.js', './js/store.js', './js/engine.js', './js/exercises.js', './js/ui.js', './js/charts.js', './js/stats.js', './js/library.js', './js/paste.js',
+  './js/app.js', './js/nav.js', './js/store.js', './js/engine.js', './js/exercises.js', './js/ui.js', './js/charts.js', './js/stats.js', './js/library.js', './js/paste.js', './js/running.js',
   './js/screens/onboarding.js', './js/screens/home.js', './js/screens/plan.js', './js/screens/log.js', './js/screens/paste.js', './js/screens/progress.js',
-  './js/screens/explore.js', './js/screens/coach.js', './js/screens/test.js', './js/screens/profile.js', './js/screens/dumbbells.js'];
+  './js/screens/explore.js', './js/screens/coach.js', './js/screens/test.js', './js/screens/profile.js', './js/screens/dumbbells.js', './js/screens/running.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

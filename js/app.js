@@ -10,6 +10,8 @@ import { progress, historyScreen } from './screens/progress.js';
 import { explore, templateDetail, exerciseDetail } from './screens/explore.js';
 import { coach } from './screens/coach.js';
 import { testScreen } from './screens/test.js';
+import { runningSettings, runForm, runDetail } from './screens/running.js';
+import { needsTuning, tuneRuns } from './running.js';
 import { dumbbells } from './screens/dumbbells.js';
 import { profile, editProfile, prefs, imports, notifications, coachSettings, showNotification } from './screens/profile.js';
 
@@ -18,6 +20,7 @@ const ROUTES = [
   ['/log', logger], ['/log/:wid', logger], ['/session/:id', session], ['/paste', paste],
   ['/progress', progress], ['/history', historyScreen], ['/explore', explore], ['/template/:id', templateDetail], ['/exercise/:id', exerciseDetail],
   ['/coach', coach], ['/test', testScreen], ['/profile', profile], ['/profile/edit', editProfile], ['/prefs', prefs], ['/dumbbells', dumbbells],
+  ['/running', runningSettings], ['/run/log', runForm], ['/run/log/:wid', runForm], ['/run/edit/:id', runForm], ['/run/:id', runDetail],
   ['/imports', imports], ['/notifications', notifications], ['/coach-settings', coachSettings],
 ];
 const TABS = [['home', 'Home', '#/home'], ['plan', 'Plan', '#/plan'], ['explore', 'Explore', '#/explore'], ['progress', 'Progress', '#/progress'], ['profile', 'Profile', '#/profile']];
@@ -85,8 +88,13 @@ window.addEventListener('scroll', () => tip.classList.remove('show'), { passive:
 window.addEventListener('error', e => { if (e.message && !/ResizeObserver/.test(e.message)) toast('Something went wrong: ' + e.message, 'err'); });
 window.addEventListener('unhandledrejection', e => toast(e.reason?.message || 'Something went wrong.', 'err'));
 
+// At the start of each week, set the upcoming runs from what was actually run.
+function tune() { const s = store.get(); if (!s || !needsTuning(s)) return false; store.update(st => tuneRuns(st)); return true; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tune() && /^#\/(home|plan)?$/.test(location.hash)) render(); });
+
 // Boot
 store.load(localId());
+tune();
 render();
 lastPath = location.hash.split('?')[0];
 if (store.get().profile.onboarded) protectStorage();
@@ -99,7 +107,7 @@ if (store.get().profile.onboarded) protectStorage();
   if (now.getHours() * 60 + now.getMinutes() < h * 60 + m) return;
   const w = todaysWorkout(s.plan); if (!w || w.status !== 'planned') return;
   localStorage.setItem(key, todayISO());
-  showNotification(`Today: ${w.name}`, `${w.focus || ''} · ${w.durationMin} min. Let’s lift.`);
+  showNotification(`Today: ${w.name}`, `${w.focus || ''} · ${w.durationMin} min. ${w.type === 'run' ? 'Time to run.' : 'Let’s lift.'}`);
 })();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

@@ -105,10 +105,11 @@ export function completion(plan, today = new Date()) {
 }
 export function heatCells(logs, nWeeks = 12, today = new Date()) {
   const start = addDays(mondayOf(today), -7 * (nWeeks - 1)), m = new Map(), cells = [];
-  for (const l of logs) m.set(day(l), (m.get(day(l)) || 0) + doneSets(l));
+  for (const l of logs) m.set(day(l), (m.get(day(l)) || 0) + (l.type === 'run' ? l.durationSec / 180 : doneSets(l)));
+  const what = d => { const ls = logs.filter(l => day(l) === d), sets = ls.reduce((a, l) => a + doneSets(l), 0), run = Math.round(ls.reduce((a, l) => a + (l.type === 'run' ? l.durationSec : 0), 0) / 60); return [sets && `${sets} sets`, run && `${run} min run`].filter(Boolean).join(', ') || 'rest'; };
   for (let i = 0; i < nWeeks * 7; i++) {
     const d = iso(addDays(start, i)), v = m.get(d) || 0;
-    cells.push({ date: d, km: v, future: d > iso(today), label: `${parseISO(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${v ? v + ' sets' : 'rest'}` });
+    cells.push({ date: d, km: v, future: d > iso(today), label: `${parseISO(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${what(d)}` });
   }
   return cells;
 }

@@ -1,8 +1,9 @@
 import { store } from '../store.js';
 import { rerender, go } from '../nav.js';
 import { esc, icon, toast, todayISO, niceDate, wt, vol, $ } from '../ui.js';
-import { missedWorkouts, nextFreeDay, reschedule, scaleWeek, e1rmFor, MAIN_LIFTS, LIFT_LABEL, GOAL_LABEL, targetLoad, lastSets, strengthLevel } from '../engine.js';
+import { missedWorkouts, rescheduleMissed, e1rmFor, MAIN_LIFTS, LIFT_LABEL, GOAL_LABEL, targetLoad, lastSets, strengthLevel } from '../engine.js';
 import { EX } from '../exercises.js';
+import { easeWeek, runWeeks, fmtDist, fmtPace, paceOf, unitOf, FEELS } from '../running.js';
 import { weekTotals, currentWeek, sortedLogs, completion, daysTo, weekStreak, muscleSets, e1rmSeries, volumeOf, doneSets } from '../stats.js';
 import { todaysWorkout } from './home.js';
 import { rebuildPlan } from './plan.js';
@@ -20,22 +21,25 @@ export function coachContext(s) {
     plan ? `Programme: ${plan.weeks.length} weeks, ${plan.split}, ${p.sessionMin} min sessions${wk ? `; currently week ${wk.index} (${wk.phase})` : ''}${plan.testDate ? `; test day ${plan.testDate} (${daysTo(plan.testDate)} days)` : ''}. Completion: ${completion(plan).rate == null ? 'n/a' : Math.round(completion(plan).rate * 100) + '%'}. Missed & unresolved: ${missedWorkouts(plan).length}.` : 'No programme.',
     `Today: ${tw ? `${tw.name} (${tw.status}): ${(tw.exercises || []).map(e => { const t = targetLoad(e, p, s.logs); return `${EX[e.exId].name} ${e.sets}x${e.reps}${t ? ` @ ${t.kg} kg` : ''}`; }).join('; ')}` : 'rest day'}.`,
     `Last 6 weeks: workouts ${weeks.map(w => w.count).join(',')}; sets ${weeks.map(w => w.sets).join(',')} (oldest→newest). Week streak ${weekStreak(s.logs)}. Sets per muscle last 7 days: ${Object.entries(ms).map(([m, n]) => `${m} ${n}`).join(', ') || 'none'}.`,
+    `Running: ${p.running?.on ? `${p.running.days.length} runs a week planned, building to a ${p.running.target} min long run` : 'not in the programme'}. Next runs: ${(plan?.workouts || []).filter(w => w.type === 'run' && w.status === 'planned' && w.date >= todayISO()).slice(0, 4).map(w => `${w.date} ${w.name} ${w.durationMin} min`).join('; ') || 'none'}. Logged runs: ${sortedLogs(s.runs).slice(0, 6).map(r => `${r.date.slice(0, 10)} ${r.name} ${Math.round(r.durationSec / 60)} min${r.km ? ` ${r.km.toFixed(2)} km` : ''}${r.feel ? ` (${FEELS[r.feel]})` : ''}`).join('; ') || 'none'}.`,
     `Recent workouts: ${recent.map(l => `${l.date.slice(0, 10)} ${l.name}: ${l.exercises.map(e => `${EX[e.exId]?.name} ${e.sets.map(x => `${x.w ? x.w + 'x' : ''}${x.r}`).join(',')}`).join('; ')}${l.rpe ? ` (RPE ${l.rpe})` : ''}`).join(' | ') || 'none'}.`,
   ].join('\n');
 }
 
 const ACTIONS = {
-  ease_week: ['Lighten this week', s => { const wk = currentWeek(s.plan); if (!wk) throw new Error('No current programme week.'); scaleWeek(s.plan, wk.start, 0.7); return 'Done — this week has fewer sets and lighter loads.'; }],
-  reschedule_missed: ['Reschedule missed sessions', s => { let n = 0; for (const w of missedWorkouts(s.plan)) { const d = nextFreeDay(s.plan, w); if (d && w.type !== 'conditioning') { reschedule(s.plan, w.id, d); n++; } else w.status = 'skipped'; } return n ? `Moved ${n} session${n > 1 ? 's' : ''} into free days this week.` : 'No free days this week, so I marked them as skipped.'; }],
+  ease_week: ['Lighten this week', s => { const wk = currentWeek(s.plan); if (!wk) throw new Error('No current programme week.'); easeWeek(s, wk.start, 0.7); return 'Done — this week has fewer sets and lighter loads.'; }],
+  reschedule_missed: ['Reschedule missed sessions', s => { const n = rescheduleMissed(s.plan).moved; return n ? `Moved ${n} session${n > 1 ? 's' : ''} into free days this week.` : 'No free days this week, so I marked them as skipped.'; }],
   rebuild_plan: ['Rebuild programme', () => null],
   skip_today: ['Make today a rest day', s => { const w = todaysWorkout(s.plan); if (!w || w.status !== 'planned') throw new Error('There’s no planned session today.'); w.status = 'skipped'; return `${w.name} skipped. Rest up.`; }],
   open_test: ['Open tools & test day', null],
   open_prefs: ['Change programme settings', null],
+  open_running: ['Running settings', null],
 };
 
 function runAction(key) {
   if (key === 'open_test') return go('#/test');
   if (key === 'open_prefs') return go('#/prefs');
+  if (key === 'open_running') return go('#/running');
   try {
     let msg;
     if (key === 'rebuild_plan') { rebuildPlan(); msg = 'Programme rebuilt — loads keep updating from your logs.'; }
@@ -48,15 +52,21 @@ function runAction(key) {
 // ---------- built-in coach ----------
 function localReply(q, s) {
   const t = q.toLowerCase(), p = s.profile, plan = s.plan;
+  const runReply = next => {
+    const wk = runWeeks(s.runs, 2), last = sortedLogs(s.runs)[0], u = unitOf(s);
+    return { text: `${next ? `Your next run is **${next.name}** (${niceDate(next.date).toLowerCase()}, ${next.durationMin} min): ${next.main}` : p.running?.on ? 'No runs left in your programme.' : 'Running isn’t in your programme yet. I can plan runs around your lifting days.'}\n\n• Last week: **${wk[0].count} run${wk[0].count === 1 ? '' : 's'}, ${Math.round(wk[0].sec / 60)} min**. This week so far: ${wk[1].count}, ${Math.round(wk[1].sec / 60)} min.${last ? `\n• Last run: ${Math.round(last.durationSec / 60)} min${last.km ? `, ${fmtDist(last.km, u)} at ${fmtPace(paceOf(last), u)}` : ''}.` : ''}\n• Keep most runs easy enough to talk, and lift before you run if both land on one day.\n• Runs get longer only once you’ve managed the last length and it didn’t feel too hard.`, actions: ['open_running'] };
+  };
   const wks = weekTotals(s.logs, 5), last = wks[3], prev3 = wks.slice(0, 3), avgSets = prev3.reduce((a, w) => a + w.sets, 0) / 3;
   if (/pain|injur|hurt|tweak|strain|niggle|ache/.test(t)) return { text: `Sorry to hear that. My rules:\n\n• **Sharp, localised or worsening pain** — stop loading it and see a physio. Don’t train through it.\n• **Normal soreness (DOMS)** — train other muscle groups, keep moving, sleep and eat protein; it fades in 48–72 h.\n• Swap aggravating exercises for pain-free alternatives — tap the ⇄ icon on any exercise in a session.\n• Come back at ~60% of your previous loads and build up over 2–3 weeks.\n\nI can lighten this week for you now.`, actions: ['ease_week', 'skip_today'] };
   if (/tired|fatigue|exhaust|sick|ill|sleep|burn/.test(t)) return { text: `${last.sets > avgSets * 1.25 && avgSets ? `Your sets jumped last week (${last.sets} vs ~${Math.round(avgSets)} average) — that alone explains feeling flat. ` : ''}When you’re run down:\n\n• **Ill below the neck** (chest, fever) — rest completely.\n• **Just tired** — do the session with one less set per exercise and an extra rep in reserve.\n• Aim for 7–9 h sleep and enough carbs around training.\n\nOne easy week won’t lose you strength; grinding through fatigue often does.`, actions: ['ease_week', 'skip_today'] };
   if (/weight.*today|today.*weight|how (much|heavy)|what (load|weight)/.test(t)) {
     const w = todaysWorkout(plan);
+    if (w?.type === 'run') return runReply(w);
     if (!w || !w.exercises?.length) return { text: 'Today is a **rest day** in your programme. A walk and some mobility will help you recover for the next one.', actions: [] };
     if (w.status === 'done') return { text: `You’ve already done **${w.name}** today — nice work. Eat well and sleep.`, actions: [] };
     return { text: `Today is **${w.name}**:\n\n${w.exercises.map(e => { const tl = targetLoad(e, p, s.logs); return `• **${EX[e.exId].name}** — ${e.sets} × ${e.reps}${tl ? ` at **${wt(tl.kg)}**${tl.progressed ? ' (up from last time 💪)' : tl.est ? ' (estimate)' : ''}` : ''}`; }).join('\n')}\n\nThese leave about ${w.exercises[0].rir ?? 2} reps in reserve. If the first set flies up, add 2.5–5 kg; if it’s a grind, drop 5–10%. Loads adjust automatically from what you log.`, actions: [] };
   }
+  if (/\b(runs?|running|jog\w*|pace|cardio|5k|10k)\b/.test(t)) return runReply(plan?.workouts.find(w => w.type === 'run' && w.status === 'planned' && w.date >= todayISO()));
   if (/stall|plateau|stuck|not progress|can'?t (add|increase)/.test(t)) {
     const lift = Object.entries(MAIN_LIFTS).find(([k]) => t.includes(k === 'ohp' ? 'press' : k))?.[1] || Object.values(MAIN_LIFTS).find(id => e1rmSeries(id, s.logs).length >= 3);
     const ser = lift ? e1rmSeries(lift, s.logs).slice(-6) : [];
@@ -87,7 +97,7 @@ function localReply(q, s) {
 // ---------- Claude API coach ----------
 async function claudeReply(q, s) {
   const { coachKey, coachModel } = s.settings;
-  const system = `You are Forge Coach, an expert, warm and practical strength coach inside a strength-training app. Use the athlete data below to personalise every answer. Be concise (under 220 words), use short bullets where helpful, and give specific loads in kg from their data. Prioritise injury prevention and sensible recovery; advise seeing a professional for sharp or persistent pain. When it would genuinely help, offer app actions by ending your reply with tokens on their own line, chosen only from: [[ease_week]] [[reschedule_missed]] [[rebuild_plan]] [[skip_today]] [[open_test]] [[open_prefs]].\n\nLIFTER DATA\n${coachContext(s)}`;
+  const system = `You are Forge Coach, an expert, warm and practical strength and running coach inside a training app. Use the athlete data below to personalise every answer. Be concise (under 220 words), use short bullets where helpful, and give specific loads in kg from their data. Prioritise injury prevention and sensible recovery; advise seeing a professional for sharp or persistent pain. When it would genuinely help, offer app actions by ending your reply with tokens on their own line, chosen only from: [[ease_week]] [[reschedule_missed]] [[rebuild_plan]] [[skip_today]] [[open_test]] [[open_prefs]] [[open_running]].\n\nLIFTER DATA\n${coachContext(s)}`;
   const history = s.coachChat.filter(m => !m.text.startsWith('✅')).slice(-12).map(m => ({ role: m.role, content: m.text }));
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',

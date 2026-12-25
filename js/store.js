@@ -34,6 +34,7 @@ export function emptyData(name) {
     profile: { name, onboarded: false, units: 'kg' },
     plan: null,
     logs: [],
+    runs: [],
     bodyweight: [],
     settings: { notifications: false, reminderTime: '18:00', coachKey: '', coachModel: 'claude-sonnet-5-5', restSound: true, lastBackup: '', backupSnooze: '', dbSnooze: '' },
     testChecklist: {},
@@ -79,6 +80,6 @@ export function backupDue(s, now = Date.now()) {
   const { lastBackup, backupSnooze } = s.settings;
   if (backupSnooze && now < Date.parse(backupSnooze)) return null;
   const last = lastBackup ? Date.parse(lastBackup) : 0, savedAt = l => l.savedAt || Date.parse(l.date) || 0;
-  const fresh = s.logs.filter(l => savedAt(l) > last).length;
+  const fresh = [...s.logs, ...(s.runs || [])].filter(l => savedAt(l) > last).length;
   return fresh >= 5 || (last && fresh && now - last > 14 * 864e5) ? { fresh } : null;
 }

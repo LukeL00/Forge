@@ -16,6 +16,7 @@ export const TYPE_META = {
   deload: { label: 'Deload session', color: '#8C93A3' },
   test: { label: 'Test day', color: '#121417' },
   conditioning: { label: 'Conditioning & mobility', color: '#FFB020' },
+  run: { label: 'Run', color: '#0B9BB5' },
   custom: { label: 'Custom session', color: '#3B3F48' },
 };
 
@@ -329,6 +330,16 @@ export function nextFreeDay(plan, w, today = new Date()) {
   const wkEnd = iso(addDays(mondayOf(today), 6));
   for (let d = new Date(today); iso(d) <= wkEnd; d = addDays(d, 1)) if (!plan.workouts.some(x => x.date === iso(d) && x.id !== w.id && x.type !== 'conditioning')) return iso(d);
   return null;
+}
+
+// Put missed sessions into free days left this week, lifting first. Conditioning, runs from earlier weeks and anything that doesn't fit is skipped.
+export function rescheduleMissed(plan, today = new Date()) {
+  const monday = iso(mondayOf(today)); let moved = 0, skipped = 0;
+  for (const w of missedWorkouts(plan, today).sort((a, b) => (a.type === 'run') - (b.type === 'run'))) {
+    const d = w.type === 'conditioning' || (w.type === 'run' && w.date < monday) ? null : nextFreeDay(plan, w, today);
+    if (d) { reschedule(plan, w.id, d); moved++; } else { w.status = 'skipped'; skipped++; }
+  }
+  return { moved, skipped };
 }
 
 export function fmtTime(sec) {

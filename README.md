@@ -10,6 +10,7 @@ A strength-training coach built to the same design as GPFitness. It runs on one 
 - **Your dumbbells**: set the weights each dumbbell can make and Forge only suggests those, building reps before moving up.
 - **Workout logger**: weight/reps per set, previous performance, a rest timer with sound/vibration, add/remove sets, swap or add exercises, screen kept awake, and resume after closing.
 - **Paste workout**: paste a workout as text (`Lateral raise: 5kg x12, 7kg x12`) from Home. Pasting the same name and date again updates it, and it can tick off a planned session.
+- **Running**: plans 1–4 runs a week around your lifting days, from run/walk up to a 90-minute long run. Runs get longer only when you've managed the last length, and shorten in deload weeks. Log runs by hand (time, distance, feel) or paste them (`Run: 5.2km in 31:20`), with weekly time, easy pace and bests. Forge doesn't track GPS.
 - **Session summary**: volume, sets, reps, PRs, muscles worked, insights and an e1RM chart per lift.
 - **Analytics**: strength trend per lift, weekly/monthly volume, sets per muscle, completion, consistency, a calendar heatmap, strength levels vs bodyweight and a PR list.
 - **Library**: 14 ready-made workouts and 64 exercises with cues and alternatives, filterable by muscle, equipment and difficulty.

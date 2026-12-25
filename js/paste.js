@@ -3,6 +3,8 @@
 //   Name: Shoulders
 //   Date: 2026-12-22
 //   Lateral raise: 5kg x12, 7kg x12
+//   Run: 5.2km in 31:20, easy
+import { saveRun, runMatches, KM_PER_MILE } from './running.js';
 import { iso, parseISO, addDays, mondayOf } from './engine.js';
 import { EX, EXERCISES, mapName } from './exercises.js';
 
@@ -15,10 +17,20 @@ function parseSet(text, units) {
   const w = +(m[1] || 0), lb = m[2] ? /^lb/i.test(m[2]) : units === 'lb';
   return { w: lb ? w / LB : w, r: +m[3], done: true };
 }
+// "5km in 28:30", "10 min" or "3 miles 27:00, tempo" → { km, durationSec, kind }; null without a time.
+const RUN_KIND = [[/interval/i, 'intervals'], [/tempo/i, 'tempo'], [/walk/i, 'runwalk'], [/long/i, 'long']];
+function parseRun(key, val) {
+  const d = val.match(/(\d+(?:\.\d+)?)\s*(km|kilomet\w+|mi|miles?)\b/i), rest = d ? val.replace(d[0], ' ') : val;
+  const c = rest.match(/(?:(\d+):)?(\d+):(\d\d)\b/), h = rest.match(/(\d+)\s*h/i), m = rest.match(/(\d+(?:\.\d+)?)\s*m(?:in\w*)?\b/i);
+  const durationSec = c ? (+c[1] || 0) * 3600 + +c[2] * 60 + +c[3] : Math.round((h ? +h[1] * 3600 : 0) + (m ? +m[1] * 60 : 0));
+  const km = d ? +d[1] * (/^k/i.test(d[2]) ? 1 : KM_PER_MILE) : 0;
+  if (durationSec < 60 || durationSec > 864e2 || (km && (durationSec / km < 120 || durationSec / km > 3600))) return null;
+  return { km, durationSec, kind: RUN_KIND.find(([re]) => re.test(`${key} ${val}`))?.[1] || 'easy' };
+}
 const findExercise = name => EXERCISES.find(e => e.name.toLowerCase() === name.toLowerCase())?.id || mapName(name);
 
 export function parseWorkoutText(text, { units = 'kg', today = iso(new Date()) } = {}) {
-  const out = { name: 'Workout', date: today, notes: '', exercises: [], problems: [] };
+  const out = { name: 'Workout', date: today, notes: '', exercises: [], run: null, problems: [] };
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/^[\s>*•-]+/, '').trim();
     if (!line || /^```/.test(line) || /^forge workout$/i.test(line)) continue;
@@ -31,6 +43,13 @@ export function parseWorkoutText(text, { units = 'kg', today = iso(new Date()) }
       if (!/^\d{4}-\d\d-\d\d$/.test(val) || iso(parseISO(val)) !== val) out.problems.push(`“${val}” isn’t a date like 2026-12-22.`);
       else if (val > today) out.problems.push(`${val} is in the future.`);
       else out.date = val;
+      continue;
+    }
+    if (/^(?:(?:easy|long|tempo|interval)\s+)?(?:run|jog)$|^run\s*\/\s*walk$|^intervals$/i.test(key)) {
+      const run = parseRun(key, val);
+      if (!run) out.problems.push(`Couldn’t read the run: “${val}”. Write it like “5km in 28:30” or “10 min”.`);
+      else if (out.run) out.problems.push('Paste one run at a time.');
+      else out.run = run;
       continue;
     }
     const exId = findExercise(key);
@@ -58,6 +77,13 @@ export function planMatches(state, w) {
   const pick = options.find(x => x.id === linked) || options.find(x => x.date === w.date && similar(x, w));
   return { options, selected: pick?.id || null };
 }
+// A pasted run is kept separately from the lifting, one per day and name.
+export const pasteRunId = w => `${pasteId(w)}-run`;
+export const pastedRunMatches = (state, w) => runMatches(state, w.date, state.runs?.find(r => r.id === pasteRunId(w))?.workoutId || null);
+export const savePastedRun = (state, w, { workoutId = null, now = new Date() } = {}) => {
+  const old = state.runs?.find(r => r.id === pasteRunId(w));
+  return saveRun(state, { ...w.run, date: w.date, feel: old?.feel, notes: w.notes || old?.notes || '' }, { id: pasteRunId(w), workoutId, source: 'paste', now });
+};
 export function savePasted(state, w, { workoutId = null, now = new Date() } = {}) {
   const id = pasteId(w), i = state.logs.findIndex(l => l.id === id), old = state.logs[i];
   const planned = state.plan?.workouts.find(x => x.id === workoutId);
