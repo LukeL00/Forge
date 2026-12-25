@@ -2,7 +2,7 @@ import { store, backupDue } from '../store.js';
 import { rerender } from '../nav.js';
 import { esc, icon, dur, workoutRow, niceDate, typeChip, toast, todayISO, wt, vol } from '../ui.js';
 import { ring } from '../charts.js';
-import { iso, addDays, parseISO, mondayOf, missedWorkouts, nextFreeDay, reschedule, DAY_NAMES, targetLoad } from '../engine.js';
+import { iso, addDays, parseISO, mondayOf, missedWorkouts, rescheduleMissed, DAY_NAMES, targetLoad } from '../engine.js';
 import { EX } from '../exercises.js';
 import { exportBackup } from './profile.js';
 import { weekStreak, currentWeek, daysTo, volumeOf, doneSets } from '../stats.js';
@@ -11,7 +11,7 @@ export function greeting() { const h = new Date().getHours(); return h < 5 ? 'Go
 export function todaysWorkout(plan) {
   if (!plan) return null;
   const ws = plan.workouts.filter(w => w.date === todayISO());
-  return ws.find(w => w.type !== 'conditioning' && w.status === 'planned') || ws.find(w => w.status === 'planned') || ws[0] || null;
+  return ws.find(w => w.type !== 'conditioning' && w.type !== 'run' && w.status === 'planned') || ws.find(w => w.type === 'run' && w.status === 'planned') || ws.find(w => w.status === 'planned') || ws[0] || null;
 }
 export function exLine(e, s) {
   const t = targetLoad(e, s.profile, s.logs), ex = EX[e.exId];
@@ -33,6 +33,8 @@ export const home = {
     const s = store.get(), p = s.profile, plan = s.plan, t = todayISO();
     const today = todaysWorkout(plan), wk = currentWeek(plan);
     const mon = iso(mondayOf(new Date())), sun = iso(addDays(mondayOf(new Date()), 6));
+    const also = plan && today ? plan.workouts.filter(w => w.date === t && w.id !== today.id && w.status !== 'skipped') : [], runs = s.runs;
+    const weekRuns = runs.filter(l => l.date.slice(0, 10) >= mon && l.date.slice(0, 10) <= sun);
     const weekLogs = s.logs.filter(l => l.date.slice(0, 10) >= mon && l.date.slice(0, 10) <= sun);
     const weekW = plan ? plan.workouts.filter(w => w.date >= mon && w.date <= sun && w.type !== 'conditioning') : [];
     const doneCount = weekW.filter(w => w.status === 'done').length;
@@ -41,7 +43,7 @@ export const home = {
     const testDays = plan?.testDate ? daysTo(plan.testDate) : null;
     const planOver = plan && plan.workouts.length && t > plan.workouts.at(-1).date;
     const strip = DAY_NAMES.map((d, i) => {
-      const di = iso(addDays(mondayOf(new Date()), i)), ws = weekW.filter(w => w.date === di), did = weekLogs.some(l => l.date.slice(0, 10) === di);
+      const di = iso(addDays(mondayOf(new Date()), i)), ws = weekW.filter(w => w.date === di), did = [...weekLogs, ...weekRuns].some(l => l.date.slice(0, 10) === di);
       const cls = ws.some(w => w.status === 'done') || did ? 'done' : ws.some(w => w.status === 'planned' && di < t) ? 'missed' : ws.length ? 'has' : '';
       return `<div class="wday">${d[0]}<span class="d ${cls} ${di === t ? 'today' : ''}">${parseISO(di).getDate()}</span></div>`;
     }).join('');
@@ -59,18 +61,20 @@ export const home = {
         <div class="row between"><span class="chip">${wk ? `${esc(wk.phase)} · Week ${wk.index} of ${plan.weeks.length}` : 'Programme'}</span>${today ? typeChip(today.type) : ''}</div>
         ${today ? `<a href="#/workout/${today.id}" style="display:block;margin-top:14px"><div class="muted small">Today${today.status === 'done' ? ' · completed ✓' : ''}</div>
             <h2 style="font-size:26px;margin:4px 0 4px;color:#fff">${esc(today.name)}</h2><div class="small" style="color:#D7D9DF">${esc(today.focus)} · ${dur(today.durationMin)}</div>
-            ${today.exercises?.length ? `<div style="margin-top:12px">${today.exercises.slice(0, 4).map(e => `<div class="row between small" style="padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08)"><span>${esc(EX[e.exId].name)}</span><span style="color:#D7D9DF">${exLine(e, s)}</span></div>`).join('')}${today.exercises.length > 4 ? `<div class="small muted" style="margin-top:6px">+${today.exercises.length - 4} more</div>` : ''}</div>` : ''}</a>`
+            ${today.type === 'run' ? `<div class="small" style="margin-top:12px;color:#D7D9DF">${esc(today.main)}</div>` : ''}${today.exercises?.length ? `<div style="margin-top:12px">${today.exercises.slice(0, 4).map(e => `<div class="row between small" style="padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08)"><span>${esc(EX[e.exId].name)}</span><span style="color:#D7D9DF">${exLine(e, s)}</span></div>`).join('')}${today.exercises.length > 4 ? `<div class="small muted" style="margin-top:6px">+${today.exercises.length - 4} more</div>` : ''}</div>` : ''}</a>`
         : `<div style="margin-top:14px"><div class="muted small">Today</div><h2 style="font-size:26px;margin:4px 0 6px;color:#fff">Rest day</h2><p class="muted" style="margin:0">Muscle is built while you recover. ${upcoming[0] ? `Next: <b style="color:#fff">${esc(upcoming[0].name)}</b> ${esc(niceDate(upcoming[0].date).toLowerCase())}.` : ''}</p></div>`}
+        ${also.map(w => `<a href="#/workout/${w.id}" class="row gap" style="margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.08)"><div class="grow"><div class="muted small">Also today${w.status === 'done' ? ' · completed ✓' : ''}</div><b>${esc(w.name)}</b><div class="small" style="color:#D7D9DF">${esc(w.focus)} · ${dur(w.durationMin)}</div></div>${icon('chev', 18)}</a>`).join('')}
         <div class="weekstrip">${strip}</div></div>` : ''}
-      <button class="start-run" id="startW"><span class="dot">${icon('play', 18)}</span>${today && today.status === 'planned' && today.exercises?.length ? 'START WORKOUT' : 'START A WORKOUT'}</button>
-      <a class="btn ghost block" href="#/paste" style="margin-bottom:14px">Paste workout</a>
+      <button class="start-run" id="startW"><span class="dot">${icon('play', 18)}</span>${today?.status === 'planned' && today.type === 'run' ? 'LOG TODAY’S RUN' : today && today.status === 'planned' && today.exercises?.length ? 'START WORKOUT' : 'START A WORKOUT'}</button>
+      <div class="row gap" style="margin-bottom:14px"><a class="btn ghost grow" href="#/paste" style="padding:15px 10px">Paste workout</a><a class="btn ghost grow" href="#/run/log" style="padding:15px 10px">Log a run</a></div>
       <div class="grid2">
         <div class="card" style="margin:0;display:flex;align-items:center;gap:12px">${ring(weekW.length ? doneCount / weekW.length : 0, { size: 84, stroke: 9, label: `${doneCount}/${weekW.length}` })}
           <div><div class="tiny">Sessions</div><b style="font-size:20px">this week</b></div></div>
         <div class="grid2" style="gap:10px">
           <div class="stat"><span>Sets</span><b>${weekLogs.reduce((a, l) => a + doneSets(l), 0)}</b></div>
-          <div class="stat"><span>Streak</span><b>${weekStreak(s.logs)}<small style="font-size:13px;font-weight:600"> wk</small></b></div>
-          <div class="stat" style="grid-column:span 2"><span>Volume this week</span><b>${vol(weekLogs.reduce((a, l) => a + volumeOf(l), 0))}</b></div></div></div>
+          <div class="stat"><span>Streak</span><b>${weekStreak([...s.logs, ...runs])}<small style="font-size:13px;font-weight:600"> wk</small></b></div>
+          <div class="stat" style="grid-column:span 2"><span>Volume this week</span><b>${vol(weekLogs.reduce((a, l) => a + volumeOf(l), 0))}</b></div></div>
+        ${weekRuns.length || p.running?.on ? `<a href="#/progress" class="stat row between" style="grid-column:span 2"><span>Running this week</span><b style="margin:0">${Math.round(weekRuns.reduce((a, r) => a + r.durationSec, 0) / 60)} min</b></a>` : ''}</div>
       ${testDays != null && testDays >= 0 ? `<a class="card lime" href="#/test" style="display:block;margin-top:14px"><div class="row between"><div><div class="tiny" style="color:#5A1A00">${esc(p.testName || 'Test day')}</div>
         <div class="countdown"><span class="big-num">${testDays}</span><b>day${testDays === 1 ? '' : 's'} to go</b></div></div>${icon('chev')}</div><div class="small" style="margin-top:6px">${esc(niceDate(plan.testDate, { full: true, year: true }))} · attempts &amp; peaking plan</div></a>` : ''}
       ${upcoming.length ? `<div class="section-title"><h3>Up next</h3><a href="#/plan">Full programme</a></div>${upcoming.map(w => workoutRow(w)).join('')}` : ''}
@@ -80,14 +84,14 @@ export const home = {
   },
   mount(root) {
     const s = store.get();
-    root.querySelector('#startW').onclick = () => { const w = todaysWorkout(s.plan); location.hash = w && w.status === 'planned' && w.exercises?.length ? `#/log/${w.id}` : '#/log'; };
+    root.querySelector('#startW').onclick = () => { const w = todaysWorkout(s.plan); location.hash = w?.type === 'run' && w.status === 'planned' ? `#/run/log/${w.id}` : w && w.status === 'planned' && w.exercises?.length ? `#/log/${w.id}` : '#/log'; };
     const on = (id, f) => { const b = root.querySelector(id); if (b) b.onclick = f; };
     const snooze = key => () => { store.update(st => { st.settings[key] = addDays(new Date(), 7).toISOString(); }); rerender(); };
     on('#bkGo', () => { exportBackup(); rerender(); }); on('#bkNo', snooze('backupSnooze')); on('#dbNo', snooze('dbSnooze'));
     const fm = root.querySelector('#fixMissed');
     if (fm) fm.onclick = () => {
-      let moved = 0, skipped = 0;
-      store.update(st => { for (const w of missedWorkouts(st.plan)) { const d = nextFreeDay(st.plan, w); if (d && w.type !== 'conditioning') { reschedule(st.plan, w.id, d); moved++; } else { w.status = 'skipped'; skipped++; } } });
+      let moved, skipped;
+      store.update(st => { ({ moved, skipped } = rescheduleMissed(st.plan)); });
       toast(moved ? `Moved ${moved} session${moved > 1 ? 's' : ''} into this week${skipped ? `, skipped ${skipped}` : ''}.` : 'No free days left this week — marked as skipped.', 'ok'); rerender();
     };
   },

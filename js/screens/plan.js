@@ -2,10 +2,11 @@ import { store, newId } from '../store.js';
 import { rerender, go } from '../nav.js';
 import { esc, icon, dur, workoutRow, niceDate, typeChip, toast, sheet, closeSheet, confirmSheet, todayISO, wt, $ } from '../ui.js';
 import { barChart } from '../charts.js';
-import { iso, addDays, parseISO, mondayOf, DAY_LONG, TYPE_META, reschedule, missedWorkouts, nextFreeDay, scaleWeek, generatePlan, customSession, SESSION_TEMPLATES, targetLoad, fmtRest, estimateDuration } from '../engine.js';
+import { iso, addDays, parseISO, mondayOf, DAY_LONG, TYPE_META, reschedule, missedWorkouts, rescheduleMissed, generatePlan, customSession, SESSION_TEMPLATES, targetLoad, fmtRest, estimateDuration } from '../engine.js';
 import { EX, EXERCISES, alternatives, available, PATTERNS } from '../exercises.js';
 import { currentWeek } from '../stats.js';
 import { exLine } from './home.js';
+import { syncRuns, easeWeek, customRun, customKinds, liftDays, easyPace, fmtPace, unitOf } from '../running.js';
 
 let viewWeek = null;
 const weekSets = (plan, w) => plan.workouts.filter(x => x.week === w.index).reduce((a, x) => a + (x.exercises || []).reduce((b, e) => b + e.sets, 0), 0);
@@ -19,7 +20,8 @@ export const planScreen = {
     if (viewWeek == null || viewWeek > plan.weeks.length) viewWeek = cw ? cw.index : (todayISO() < plan.start ? 1 : plan.weeks.length);
     const wk = plan.weeks[viewWeek - 1], start = parseISO(wk.start), t = todayISO(), end = iso(addDays(start, 6));
     const wws = plan.workouts.filter(w => w.date >= wk.start && w.date <= end);
-    const done = wws.filter(w => w.status === 'done').length, lifts = wws.filter(w => w.type !== 'conditioning');
+    const done = wws.filter(w => w.status === 'done').length, lifts = wws.filter(w => w.type !== 'conditioning' && w.type !== 'run'), runs = wws.filter(w => w.type === 'run');
+    const running = s.profile.running;
     const missed = missedWorkouts(plan);
     const days = [0, 1, 2, 3, 4, 5, 6].map(i => {
       const d = iso(addDays(start, i)), ws = wws.filter(w => w.date === d);
@@ -32,11 +34,12 @@ export const planScreen = {
       <div class="card"><div class="row between"><b>${plan.weeks.length} weeks · ${esc(plan.split)}</b><span class="small muted">Tap a week</span></div>
         <div id="ov" style="margin-top:10px">${overview}</div>
         <div class="row gap-s wrap" style="margin-top:6px"><span class="chip" style="--c:var(--accent)"><i></i>Foundation/Build</span><span class="chip" style="--c:var(--lime-d)"><i></i>Peak</span><span class="chip" style="--c:#C9C2FF"><i></i>Deload</span></div></div>
+      <a class="card row gap" href="#/running"><span class="wbar" style="background:${TYPE_META.run.color}"></span><div class="grow"><b>${running?.on ? 'Running' : 'Add running to your week'}</b><div class="small muted">${running?.on ? `${running.days.length} run${running.days.length === 1 ? '' : 's'} a week, building to ${running.target} min` : 'Runs planned around your lifting days'}</div></div>${icon('chev', 18)}</a>
       <div class="row between" style="margin:18px 0 4px">
         <button class="iconbtn" id="prevW" ${viewWeek <= 1 ? 'disabled style="opacity:.3"' : ''} aria-label="Previous week">${icon('back', 18)}</button>
         <div class="center"><div class="tiny">${esc(wk.phase)}</div><h3>Week ${wk.index} · ${start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</h3></div>
         <button class="iconbtn" id="nextW" ${viewWeek >= plan.weeks.length ? 'disabled style="opacity:.3"' : ''} aria-label="Next week">${icon('chev', 18)}</button></div>
-      <div class="card flat" style="margin-top:10px"><div class="row between small"><span>${done} of ${wws.length} sessions done</span><span class="muted">${lifts.length} lifting · ${weekSets(plan, wk)} sets</span></div>
+      <div class="card flat" style="margin-top:10px"><div class="row between small"><span>${done} of ${wws.length} sessions done</span><span class="muted">${lifts.length} lifting · ${weekSets(plan, wk)} sets${runs.length ? ` · ${runs.length} run${runs.length === 1 ? '' : 's'}` : ''}</span></div>
         <div class="bar" style="margin-top:8px"><i style="width:${wws.length ? done / wws.length * 100 : 0}%"></i></div></div>
       ${wk.phase === 'Deload' ? '<div class="note-box">Deload week: fewer sets and lighter loads. This is where your body catches up and gets stronger — don’t skip it.</div>' : ''}
       ${missed.length && cw && wk.index === cw.index ? `<button class="btn soft block sm" id="resched" style="margin:8px 0 6px">Reschedule ${missed.length} missed session${missed.length > 1 ? 's' : ''}</button>` : ''}
@@ -50,10 +53,10 @@ export const planScreen = {
     $('#nextW', root).onclick = () => { viewWeek++; rerender(); };
     root.querySelectorAll('#ov .tap').forEach((g, i) => g.addEventListener('click', () => { viewWeek = i + 1; setTimeout(rerender, 350); }));
     const rs = $('#resched', root);
-    if (rs) rs.onclick = () => { let m = 0; store.update(st => { for (const w of missedWorkouts(st.plan)) { const d = nextFreeDay(st.plan, w); if (d && w.type !== 'conditioning') { reschedule(st.plan, w.id, d); m++; } else w.status = 'skipped'; } }); toast(m ? `Moved ${m} session${m > 1 ? 's' : ''} into free days.` : 'No free days left — missed sessions skipped.', 'ok'); rerender(); };
+    if (rs) rs.onclick = () => { let m; store.update(st => { m = rescheduleMissed(st.plan).moved; }); toast(m ? `Moved ${m} session${m > 1 ? 's' : ''} into free days.` : 'No free days left — missed sessions skipped.', 'ok'); rerender(); };
     $('#ease', root).onclick = async () => {
       const wk = s.plan.weeks[viewWeek - 1];
-      if (await confirmSheet('Make this week lighter?', 'Remaining sessions this week get ~30% fewer sets, slightly lighter loads and an extra rep in reserve. Ideal if you’re run down, sore or short on time.', 'Lighten week')) { store.update(st => scaleWeek(st.plan, wk.start, 0.7)); toast('Week lightened.', 'ok'); rerender(); }
+      if (await confirmSheet('Make this week lighter?', 'Remaining sessions this week get ~30% fewer sets, slightly lighter loads and an extra rep in reserve. Runs get ~30% shorter. Ideal if you’re run down, sore or short on time.', 'Lighten week')) { store.update(st => easeWeek(st, wk.start, 0.7)); toast('Week lightened.', 'ok'); rerender(); }
     };
     $('#regen', root).onclick = async () => { if (await confirmSheet('Rebuild your programme?', 'Future sessions are regenerated from your current settings. Loads keep updating from your logged lifts. Completed sessions are kept.', 'Rebuild')) { rebuildPlan(); toast('Programme rebuilt.', 'ok'); rerender(); } };
     root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => addSessionSheet(b.dataset.add));
@@ -66,6 +69,7 @@ export function rebuildPlan() {
     const fresh = generatePlan(st.profile), keep = new Set(kept.map(w => w.date + w.name));
     fresh.workouts = [...kept, ...fresh.workouts.filter(w => !keep.has(w.date + w.name))].sort((a, b) => a.date.localeCompare(b.date));
     st.plan = fresh;
+    syncRuns(st);
   });
   viewWeek = null;
 }
@@ -83,11 +87,22 @@ export function addWorkout(wo, date) {
 }
 
 function addSessionSheet(date) {
+  const runs = customKinds(store.get());
   sheet(`<h3>Add a session · ${esc(niceDate(date, { full: true }))}</h3><p class="small muted">Built from your equipment and goal.</p>
-    ${[...Object.entries(SESSION_TEMPLATES), ['COND', 'Conditioning & mobility']].map(([k, l]) => `<button class="opt" data-k="${k}"><span class="grow"><b>${l}</b></span>${icon('plus', 18)}</button>`).join('')}
+    ${[...Object.entries(SESSION_TEMPLATES), ['COND', 'Conditioning & mobility'], ...Object.entries(runs)].map(([k, l]) => `<button class="opt" data-k="${k}"><span class="grow"><b>${l}</b></span>${icon('plus', 18)}</button>`).join('')}
     <p class="small muted center">Or browse the <a class="linkbtn" href="#/explore" data-close>workout library</a></p>`, {
-    onMount(el) { el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { addWorkout(customSession(b.dataset.k, store.get().profile), date); closeSheet(); toast('Session added.', 'ok'); rerender(); }); },
+    onMount(el) { el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k; addWorkout(runs[k] ? customRun(store.get(), k) : customSession(k, store.get().profile), date); closeSheet(); toast('Session added.', 'ok'); rerender(); }); },
   });
+}
+
+// How a planned run sits next to that day's and the next day's lifting, plus a pace guide.
+function runTip(w, s) {
+  const d = parseISO(w.date), mon = iso(mondayOf(d)), i = (d.getDay() + 6) % 7, lifts = liftDays(s.plan, mon);
+  const tomorrow = i < 6 ? lifts[i + 1] : liftDays(s.plan, iso(addDays(d, 1)))[0], pace = ['easy', 'long'].includes(w.run.kind) && easyPace(s.runs);
+  return [
+    lifts[i] ? 'You lift today too. Lift first, and leave a few hours before you run if you can.' : tomorrow === 'legs' ? 'Legs are tomorrow, so keep this one easy on yourself.' : '',
+    pace ? `Your recent easy pace is about ${fmtPace(pace, unitOf(s))}.` : '',
+  ].filter(Boolean).join(' ');
 }
 
 // ---------- workout detail ----------
@@ -97,13 +112,15 @@ export const workoutScreen = {
     const s = store.get(), w = s.plan?.workouts.find(x => x.id === id);
     if (!w) return `<div class="screen"><div class="topbar"><a class="iconbtn" href="#/plan">${icon('back')}</a></div><div class="card empty"><h3>Session not found</h3><p class="muted">It may have been removed when the programme was rebuilt.</p><a class="btn" href="#/plan">Back to programme</a></div></div>`;
     const m = TYPE_META[w.type] || TYPE_META.custom, log = w.logId && s.logs.find(l => l.id === w.logId);
-    const sets = (w.exercises || []).reduce((a, e) => a + e.sets, 0);
+    const sets = (w.exercises || []).reduce((a, e) => a + e.sets, 0), isRun = w.type === 'run', run = isRun && s.runs.find(r => r.id === w.logId);
+    const near = isRun && w.status === 'planned' ? runTip(w, s) : '';
     return `<div class="screen">
       <div class="topbar"><button class="iconbtn" onclick="history.back()" aria-label="Back">${icon('back')}</button><span class="grow"></span><button class="iconbtn" id="more" aria-label="More">•••</button></div>
       <div class="wd-hero" style="--c:${m.color}"><div class="row gap-s wrap">${typeChip(w.type)}<span class="chip">${esc(niceDate(w.date))}</span>${w.status !== 'planned' ? `<span class="pill">${w.status === 'done' ? 'Completed' : 'Skipped'}</span>` : ''}</div>
         <h1>${esc(w.name)}</h1>
-        <div class="wd-stats"><div><span>Exercises</span><b>${w.exercises?.length || '—'}</b></div><div><span>Sets</span><b>${sets || '—'}</b></div><div><span>Time</span><b>${dur(w.durationMin)}</b></div></div></div>
+        <div class="wd-stats">${isRun ? '' : `<div><span>Exercises</span><b>${w.exercises?.length || '—'}</b></div><div><span>Sets</span><b>${sets || '—'}</b></div>`}<div><span>Time</span><b>${dur(w.durationMin)}</b></div></div></div>
       ${w.notes ? `<div class="note-box" style="margin-bottom:14px">${esc(w.notes)}</div>` : ''}
+      ${near ? `<div class="note-box" style="margin-bottom:14px">${near}</div>` : ''}
       <div class="card"><div class="phase-step"><span class="n">1</span><div><b>Warm-up</b><p>${esc(w.warmup)}</p></div></div>
         ${w.main ? `<div class="phase-step"><span class="n" style="background:var(--lime)">2</span><div><b>Main</b><p>${esc(w.main)}</p></div></div>` : ''}</div>
       ${(w.exercises || []).map((e, i) => { const ex = EX[e.exId]; return `<div class="ex-card"><div class="ex-head"><span class="n" style="width:30px;height:30px;border-radius:50%;background:${e.role === 'main' ? 'var(--lime)' : 'var(--bg)'};display:grid;place-items:center;font-weight:800;font-size:13px;flex-shrink:0">${i + 1}</span>
@@ -113,8 +130,9 @@ export const workoutScreen = {
       ${w.finisher ? `<div class="card flat"><b>Finisher</b><p class="small" style="margin:4px 0 0">${esc(w.finisher.replace('Finisher: ', ''))}</p></div>` : ''}
       <div class="card"><div class="phase-step"><span class="n">✓</span><div><b>Cool-down</b><p>${esc(w.cooldown)}</p></div></div></div>
       ${log ? `<a class="card row gap" href="#/session/${log.id}"><span class="iconbtn" style="background:var(--lime);box-shadow:none">${icon('check', 18)}</span><div class="grow"><b>Logged</b><div class="small muted">View session summary</div></div>${icon('chev')}</a>` : ''}
-      ${w.status === 'planned' ? `${w.exercises?.length ? `<button class="start-run" id="go"><span class="dot">${icon('play', 18)}</span>START WORKOUT</button>` : ''}
-        <div class="row gap"><button class="btn ghost grow sm" id="quick">Mark complete</button><button class="btn ghost grow sm" id="move">Move</button><button class="btn ghost grow sm" id="skip">Skip</button></div>`
+      ${run ? `<a class="card row gap" href="#/run/${run.id}"><span class="iconbtn" style="background:var(--lime);box-shadow:none">${icon('check', 18)}</span><div class="grow"><b>Logged</b><div class="small muted">View run</div></div>${icon('chev')}</a>` : ''}
+      ${run ? '' : w.status === 'planned' ? `${isRun ? `<a class="start-run" href="#/run/log/${w.id}"><span class="dot">${icon('check', 18)}</span>LOG THIS RUN</a>` : ''}${w.exercises?.length ? `<button class="start-run" id="go"><span class="dot">${icon('play', 18)}</span>START WORKOUT</button>` : ''}
+        <div class="row gap">${isRun ? '' : '<button class="btn ghost grow sm" id="quick">Mark complete</button>'}<button class="btn ghost grow sm" id="move">Move</button><button class="btn ghost grow sm" id="skip">Skip</button></div>`
         : `<button class="btn ghost block" id="undo">${w.status === 'done' ? 'Mark as not done' : 'Restore session'}</button>`}
     </div>`;
   },
@@ -131,11 +149,11 @@ export const workoutScreen = {
     const un = $('#undo', root); if (un) un.onclick = () => { store.update(st => { st.plan.workouts.find(x => x.id === id).status = 'planned'; }); rerender(); };
     root.querySelectorAll('[data-swap]').forEach(b => b.onclick = () => swapSheet(w, +b.dataset.swap));
     $('#more', root).onclick = () => sheet(`<h3>${esc(w.name)}</h3>
-      <button class="btn ghost block" id="addEx">Add an exercise</button>
+      ${w.type === 'run' ? '' : '<button class="btn ghost block" id="addEx">Add an exercise</button>'}
       <button class="btn ghost block" id="mvB" style="margin-top:10px">Move to another day</button>
       <button class="btn block danger" id="delB" style="margin-top:10px">Delete session</button>`, {
       onMount(el) {
-        el.querySelector('#addEx').onclick = () => { closeSheet(); setTimeout(() => addExerciseSheet(w), 260); };
+        const ax = el.querySelector('#addEx'); if (ax) ax.onclick = () => { closeSheet(); setTimeout(() => addExerciseSheet(w), 260); };
         el.querySelector('#mvB').onclick = () => { closeSheet(); setTimeout(() => moveSheet(w), 260); };
         el.querySelector('#delB').onclick = async () => { closeSheet(); if (await confirmSheet('Delete this session?', 'This removes it from your programme.', 'Delete', true)) { store.update(st => { st.plan.workouts = st.plan.workouts.filter(x => x.id !== id); }); toast('Session deleted.'); go('#/plan'); } };
       },
