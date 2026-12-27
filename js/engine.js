@@ -17,6 +17,7 @@ export const TYPE_META = {
   test: { label: 'Test day', color: '#121417' },
   conditioning: { label: 'Conditioning & mobility', color: '#FFB020' },
   run: { label: 'Run', color: '#0B9BB5' },
+  ride: { label: 'Ride', color: '#D9822B' },
   custom: { label: 'Custom session', color: '#3B3F48' },
 };
 
