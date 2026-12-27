@@ -11,6 +11,7 @@ import { explore, templateDetail, exerciseDetail } from './screens/explore.js';
 import { coach } from './screens/coach.js';
 import { testScreen } from './screens/test.js';
 import { runningSettings, runForm, runDetail } from './screens/running.js';
+import { rideForm, rideDetail } from './screens/riding.js';
 import { needsTuning, tuneRuns } from './running.js';
 import { dumbbells } from './screens/dumbbells.js';
 import { profile, editProfile, prefs, imports, notifications, coachSettings, showNotification } from './screens/profile.js';
@@ -21,6 +22,7 @@ const ROUTES = [
   ['/progress', progress], ['/history', historyScreen], ['/explore', explore], ['/template/:id', templateDetail], ['/exercise/:id', exerciseDetail],
   ['/coach', coach], ['/test', testScreen], ['/profile', profile], ['/profile/edit', editProfile], ['/prefs', prefs], ['/dumbbells', dumbbells],
   ['/running', runningSettings], ['/run/log', runForm], ['/run/log/:wid', runForm], ['/run/edit/:id', runForm], ['/run/:id', runDetail],
+  ['/ride/log', rideForm], ['/ride/edit/:id', rideForm], ['/ride/:id', rideDetail],
   ['/imports', imports], ['/notifications', notifications], ['/coach-settings', coachSettings],
 ];
 const TABS = [['home', 'Home', '#/home'], ['plan', 'Plan', '#/plan'], ['explore', 'Explore', '#/explore'], ['progress', 'Progress', '#/progress'], ['profile', 'Profile', '#/profile']];

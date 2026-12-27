@@ -5,6 +5,7 @@ import { barChart, lineChart, ring, heatmap } from '../charts.js';
 import { parseISO, MAIN_LIFTS, LIFT_LABEL, e1rmFor, strengthLevel, TYPE_META } from '../engine.js';
 import { EX, MUSCLES } from '../exercises.js';
 import { runProgress, runRow } from './running.js';
+import { rideProgress, rideRow } from './riding.js';
 import { unitOf } from '../running.js';
 import { weekTotals, monthTotals, personalRecords, completion, heatCells, consistency, totals, weekStreak, sortedLogs, e1rmSeries, muscleSets, volumeOf, doneSets } from '../stats.js';
 
@@ -15,17 +16,20 @@ export const progress = {
   tab: 'progress',
   render() {
     const s = store.get(), logs = s.logs, p = s.profile;
-    const showRuns = s.runs.length || p.running?.on, mode = !showRuns ? 'lift' : view || (logs.length ? 'lift' : 'run');
-    const tabs = showRuns ? `<div class="seg" id="view" style="margin-bottom:12px">${[['lift', 'Strength'], ['run', 'Running']].map(([k, l]) => `<button data-v="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
+    const showRuns = s.runs.length || p.running?.on, showRides = s.rides.length > 0;
+    const views = [['lift', 'Strength'], showRuns && ['run', 'Running'], showRides && ['ride', 'Cycling']].filter(Boolean), has = k => views.some(([v]) => v === k);
+    const mode = has(view) ? view : logs.length || views.length === 1 ? 'lift' : s.runs.length || !showRides ? 'run' : 'ride';
+    const tabs = views.length > 1 ? `<div class="seg" id="view" style="margin-bottom:12px">${views.map(([k, l]) => `<button data-v="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
     const ranges = `<div class="seg" id="rng" style="margin-bottom:16px">${[[4, '4 wk'], [12, '12 wk'], [26, '6 mo'], [52, '1 yr']].map(([n, l]) => `<button data-n="${n}" class="${range === n ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     if (mode === 'run') return `<div class="screen"><div class="topbar"><h2>Progress</h2><a class="iconbtn" href="#/history" aria-label="Training history">${icon('clock', 20)}</a></div>${tabs}${s.runs.length ? ranges : ''}${runProgress(s, range)}</div>`;
+    if (mode === 'ride') return `<div class="screen"><div class="topbar"><h2>Progress</h2><a class="iconbtn" href="#/history" aria-label="Training history">${icon('clock', 20)}</a></div>${tabs}${ranges}${rideProgress(s, range)}</div>`;
     if (!logs.length) return `<div class="screen"><div class="topbar"><h2>Progress</h2></div>${tabs}<div class="card empty"><div class="em">📊</div><h3>No workouts yet</h3><p class="muted">Log your first workout and your strength analytics will appear here.</p><a class="btn" href="#/log">Start a workout</a><p class="small muted" style="margin-top:16px">Moving from another app? <a class="linkbtn" href="#/imports">Import from Strong or Hevy</a></p></div></div>`;
     const wk = weekTotals(logs, range), inRange = logs.filter(l => l.date.slice(0, 10) >= wk[0].start), tt = totals(inRange);
     const recs = personalRecords(logs).filter(r => r.e1rm).sort((a, b) => b.date.localeCompare(a.date));
     const tracked = [...new Set(logs.flatMap(l => l.exercises.map(e => e.exId)))].filter(id => !EX[id]?.timed && e1rmSeries(id, logs).length);
     if (!liftSel || !tracked.includes(liftSel)) liftSel = Object.values(MAIN_LIFTS).find(id => tracked.includes(id)) || tracked[0];
     const ser = liftSel ? e1rmSeries(liftSel, logs) : [];
-    const ms = muscleSets(logs, 7), comp = completion(s.plan), all = [...logs, ...s.runs], cons = consistency(all, range);
+    const ms = muscleSets(logs, 7), comp = completion(s.plan), all = [...logs, ...s.runs, ...s.rides], cons = consistency(all, range);
     return `<div class="screen">
       <div class="topbar"><h2>Progress</h2><a class="iconbtn" href="#/history" aria-label="Training history">${icon('clock', 20)}</a></div>
       ${tabs}${ranges}
@@ -67,18 +71,18 @@ export const progress = {
 };
 
 const monthLine = ls => {
-  const runs = ls.filter(l => l.type === 'run').length, lifts = ls.length - runs;
-  return [lifts && `${lifts} workout${lifts === 1 ? '' : 's'} · ${vol(ls.reduce((a, l) => a + volumeOf(l), 0))}`, runs && `${runs} run${runs === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+  const runs = ls.filter(l => l.type === 'run').length, rides = ls.filter(l => l.type === 'ride').length, lifts = ls.length - runs - rides;
+  return [lifts && `${lifts} workout${lifts === 1 ? '' : 's'} · ${vol(ls.reduce((a, l) => a + volumeOf(l), 0))}`, runs && `${runs} run${runs === 1 ? '' : 's'}`, rides && `${rides} ride${rides === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
 };
 export const historyScreen = {
   tab: 'profile',
   render() {
-    const s = store.get(), logs = sortedLogs([...s.logs, ...s.runs]), byMonth = new Map();
+    const s = store.get(), logs = sortedLogs([...s.logs, ...s.runs, ...s.rides]), byMonth = new Map();
     for (const l of logs) { const k = l.date.slice(0, 7); if (!byMonth.has(k)) byMonth.set(k, []); byMonth.get(k).push(l); }
     return `<div class="screen"><div class="topbar"><button class="iconbtn" onclick="history.back()">${icon('back')}</button><h2>Training history</h2><a class="iconbtn" href="#/log" aria-label="New workout">${icon('plus', 20)}</a></div>
       ${!logs.length ? `<div class="card empty"><div class="em">🏋️</div><h3>Nothing logged yet</h3><a class="btn" href="#/log">Start a workout</a></div>` : ''}
       ${[...byMonth.entries()].map(([k, ls]) => `<div class="section-title"><h3>${parseISO(k + '-01').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h3><span class="small muted">${monthLine(ls)}</span></div>
-        ${ls.map(l => l.type === 'run' ? runRow(l, unitOf(s)) : `<a class="wrow" href="#/session/${l.id}"><span class="wbar" style="background:${(TYPE_META[l.type] || TYPE_META.custom).color}"></span><div class="wbody"><div class="wdate">${esc(niceDate(l.date.slice(0, 10)))}</div><div class="wname">${esc(l.name)}</div><div class="wmeta">${l.exercises.length} exercises · ${doneSets(l)} sets · ${vol(volumeOf(l))}${l.durationSec ? ` · ${dur(l.durationSec / 60)}` : ''}</div></div>${icon('chev', 18)}</a>`).join('')}`).join('')}
+        ${ls.map(l => l.type === 'run' ? runRow(l, unitOf(s)) : l.type === 'ride' ? rideRow(l, unitOf(s)) : `<a class="wrow" href="#/session/${l.id}"><span class="wbar" style="background:${(TYPE_META[l.type] || TYPE_META.custom).color}"></span><div class="wbody"><div class="wdate">${esc(niceDate(l.date.slice(0, 10)))}</div><div class="wname">${esc(l.name)}</div><div class="wmeta">${l.exercises.length} exercises · ${doneSets(l)} sets · ${vol(volumeOf(l))}${l.durationSec ? ` · ${dur(l.durationSec / 60)}` : ''}</div></div>${icon('chev', 18)}</a>`).join('')}`).join('')}
     </div>`;
   },
 };

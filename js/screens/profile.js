@@ -29,7 +29,7 @@ export const profile = {
         <div class="stat"><span>Volume</span><b>${vol(t.volume).split(' ')[0]}</b><span>${U()} lifted</span></div>
         <div class="stat"><span>Time</span><b>${Math.round(t.sec / 3600)}</b><span>hours</span></div>
         <div class="stat"><span>Sets</span><b>${t.sets}</b><span>total</span></div>
-        <div class="stat"><span>Streak</span><b>${weekStreak([...s.logs, ...s.runs])}</b><span>weeks</span></div>
+        <div class="stat"><span>Streak</span><b>${weekStreak([...s.logs, ...s.runs, ...s.rides])}</b><span>weeks</span></div>
         <div class="stat"><span>Bodyweight</span><b style="font-size:20px">${bw.length ? wt(bw.at(-1).kg) : '–'}</b><span>&nbsp;</span></div></div>
       <div class="card"><div class="row between"><h3>Bodyweight</h3><button class="btn sm" id="bwAdd">Log weight</button></div>
         ${bw.length >= 2 ? `<div style="margin-top:10px">${lineChart(bw.slice(-30).map(x => ({ label: x.date.slice(5).split('-').reverse().join('/'), value: wNum(x.kg), tip: `${niceDate(x.date, { full: true })}: ${wt(x.kg)}` })), { height: 120, fmt: v => v.toFixed(1), color: 'var(--accent)' })}</div>` : `<p class="small muted" style="margin:8px 0 0">${bw.length ? 'Log again to see your trend.' : 'Track your bodyweight to see trends and strength-to-weight levels.'}</p>`}</div>

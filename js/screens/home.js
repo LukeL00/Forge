@@ -33,9 +33,9 @@ export const home = {
     const s = store.get(), p = s.profile, plan = s.plan, t = todayISO();
     const today = todaysWorkout(plan), wk = currentWeek(plan);
     const mon = iso(mondayOf(new Date())), sun = iso(addDays(mondayOf(new Date()), 6));
-    const also = plan && today ? plan.workouts.filter(w => w.date === t && w.id !== today.id && w.status !== 'skipped') : [], runs = s.runs;
-    const weekRuns = runs.filter(l => l.date.slice(0, 10) >= mon && l.date.slice(0, 10) <= sun);
-    const weekLogs = s.logs.filter(l => l.date.slice(0, 10) >= mon && l.date.slice(0, 10) <= sun);
+    const also = plan && today ? plan.workouts.filter(w => w.date === t && w.id !== today.id && w.status !== 'skipped') : [], inWeek = l => l.date.slice(0, 10) >= mon && l.date.slice(0, 10) <= sun;
+    const weekRuns = s.runs.filter(inWeek), weekRides = s.rides.filter(inWeek);
+    const weekLogs = s.logs.filter(inWeek);
     const weekW = plan ? plan.workouts.filter(w => w.date >= mon && w.date <= sun && w.type !== 'conditioning') : [];
     const doneCount = weekW.filter(w => w.status === 'done').length;
     const missed = plan ? missedWorkouts(plan) : [];
@@ -43,7 +43,7 @@ export const home = {
     const testDays = plan?.testDate ? daysTo(plan.testDate) : null;
     const planOver = plan && plan.workouts.length && t > plan.workouts.at(-1).date;
     const strip = DAY_NAMES.map((d, i) => {
-      const di = iso(addDays(mondayOf(new Date()), i)), ws = weekW.filter(w => w.date === di), did = [...weekLogs, ...weekRuns].some(l => l.date.slice(0, 10) === di);
+      const di = iso(addDays(mondayOf(new Date()), i)), ws = weekW.filter(w => w.date === di), did = [...weekLogs, ...weekRuns, ...weekRides].some(l => l.date.slice(0, 10) === di);
       const cls = ws.some(w => w.status === 'done') || did ? 'done' : ws.some(w => w.status === 'planned' && di < t) ? 'missed' : ws.length ? 'has' : '';
       return `<div class="wday">${d[0]}<span class="d ${cls} ${di === t ? 'today' : ''}">${parseISO(di).getDate()}</span></div>`;
     }).join('');
@@ -66,15 +66,17 @@ export const home = {
         ${also.map(w => `<a href="#/workout/${w.id}" class="row gap" style="margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.08)"><div class="grow"><div class="muted small">Also today${w.status === 'done' ? ' · completed ✓' : ''}</div><b>${esc(w.name)}</b><div class="small" style="color:#D7D9DF">${esc(w.focus)} · ${dur(w.durationMin)}</div></div>${icon('chev', 18)}</a>`).join('')}
         <div class="weekstrip">${strip}</div></div>` : ''}
       <button class="start-run" id="startW"><span class="dot">${icon('play', 18)}</span>${today?.status === 'planned' && today.type === 'run' ? 'LOG TODAY’S RUN' : today && today.status === 'planned' && today.exercises?.length ? 'START WORKOUT' : 'START A WORKOUT'}</button>
-      <div class="row gap" style="margin-bottom:14px"><a class="btn ghost grow" href="#/paste" style="padding:15px 10px">Paste workout</a><a class="btn ghost grow" href="#/run/log" style="padding:15px 10px">Log a run</a></div>
+      <a class="btn ghost block" href="#/paste" style="margin-bottom:10px">Paste workout</a>
+      <div class="row gap" style="margin-bottom:14px"><a class="btn ghost grow" href="#/run/log" style="padding:15px 10px">Log a run</a><a class="btn ghost grow" href="#/ride/log" style="padding:15px 10px">Log a ride</a></div>
       <div class="grid2">
         <div class="card" style="margin:0;display:flex;align-items:center;gap:12px">${ring(weekW.length ? doneCount / weekW.length : 0, { size: 84, stroke: 9, label: `${doneCount}/${weekW.length}` })}
           <div><div class="tiny">Sessions</div><b style="font-size:20px">this week</b></div></div>
         <div class="grid2" style="gap:10px">
           <div class="stat"><span>Sets</span><b>${weekLogs.reduce((a, l) => a + doneSets(l), 0)}</b></div>
-          <div class="stat"><span>Streak</span><b>${weekStreak([...s.logs, ...runs])}<small style="font-size:13px;font-weight:600"> wk</small></b></div>
+          <div class="stat"><span>Streak</span><b>${weekStreak([...s.logs, ...s.runs, ...s.rides])}<small style="font-size:13px;font-weight:600"> wk</small></b></div>
           <div class="stat" style="grid-column:span 2"><span>Volume this week</span><b>${vol(weekLogs.reduce((a, l) => a + volumeOf(l), 0))}</b></div></div>
-        ${weekRuns.length || p.running?.on ? `<a href="#/progress" class="stat row between" style="grid-column:span 2"><span>Running this week</span><b style="margin:0">${Math.round(weekRuns.reduce((a, r) => a + r.durationSec, 0) / 60)} min</b></a>` : ''}</div>
+        ${weekRuns.length || p.running?.on ? `<a href="#/progress" class="stat row between" style="grid-column:span 2"><span>Running this week</span><b style="margin:0">${Math.round(weekRuns.reduce((a, r) => a + r.durationSec, 0) / 60)} min</b></a>` : ''}
+        ${weekRides.length ? `<a href="#/progress" class="stat row between" style="grid-column:span 2"><span>Cycling this week</span><b style="margin:0">${Math.round(weekRides.reduce((a, r) => a + r.durationSec, 0) / 60)} min</b></a>` : ''}</div>
       ${testDays != null && testDays >= 0 ? `<a class="card lime" href="#/test" style="display:block;margin-top:14px"><div class="row between"><div><div class="tiny" style="color:#5A1A00">${esc(p.testName || 'Test day')}</div>
         <div class="countdown"><span class="big-num">${testDays}</span><b>day${testDays === 1 ? '' : 's'} to go</b></div></div>${icon('chev')}</div><div class="small" style="margin-top:6px">${esc(niceDate(plan.testDate, { full: true, year: true }))} · attempts &amp; peaking plan</div></a>` : ''}
       ${upcoming.length ? `<div class="section-title"><h3>Up next</h3><a href="#/plan">Full programme</a></div>${upcoming.map(w => workoutRow(w)).join('')}` : ''}

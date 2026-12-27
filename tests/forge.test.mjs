@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { targetLoad, startReps, parseWeights, generatePlan, scaleWeek, estMax, epley, lastSets, iso, addDays, parseISO, rescheduleMissed } from '../js/engine.js';
 import { EX } from '../js/exercises.js';
 import { prsIn, repRecords, bestSetE1rm, weekStreak, heatCells } from '../js/stats.js';
-import { parseWorkoutText, planMatches, savePasted, savePastedRun } from '../js/paste.js';
+import { parseWorkoutText, planMatches, savePasted, savePastedRun, savePastedRide } from '../js/paste.js';
 import { DEFAULT_RUNNING, syncRuns, tuneRuns, currentLevel, nextLevel, saveRun, deleteRun, easeWeek } from '../js/running.js';
+import { saveRide, deleteRide, speedOf } from '../js/riding.js';
 import { backupDue } from '../js/store.js';
 
 const P = { goal: 'muscle', experience: 'beginner', kit: ['dumbbell'], preferredDays: [0, 1, 3, 4], sessionMin: 60, bodyweight: 75, dumbbells: [5, 7, 9, 12] };
@@ -189,4 +190,28 @@ test('streaks and the calendar count runs', () => {
   const run = { type: 'run', date: at(0), durationSec: 600, km: 0, exercises: [] };
   assert.equal(weekStreak([run], FRI), 1);
   assert.match(heatCells([run], 1, FRI)[4].label, /10 min run/);
+});
+
+// ---------- bike rides ----------
+test('pasted rides', () => {
+  const p = t => parseWorkoutText(`Name: Bike\nDate: 2026-12-24\n${t}`, { today: '2026-12-25' });
+  assert.deepEqual(p('Ride: 30 min').ride, { km: 0, durationSec: 1800 });
+  assert.deepEqual(p('Stationary bike: 10km in 25:00').ride, { km: 10, durationSec: 1500 });
+  assert.ok(Math.abs(p('Bike ride: 6 miles in 25:30').ride.km - 9.656) < 0.001);
+  for (const bad of ['Ride: 10km', 'Ride: fast', 'Ride: 50km in 10:00', 'Ride: 10 min\nBike: 5 min']) assert.equal(p(bad).problems.length, 1, bad);
+  const s = runner(), w = p('Ride: 30 min\nRun: 10 min');
+  assert.ok(w.run);
+  savePastedRide(s, w); savePastedRide(s, { ...w, ride: { ...w.ride, km: 12 } });
+  assert.deepEqual([s.rides.length, s.rides[0].km, s.rides[0].date, speedOf(s.rides[0])], [1, 12, '2026-12-24T12:00', 24]);
+});
+test('rides count for streaks, the calendar and backups, but leave the running plan alone', () => {
+  const s = runner(), plan = JSON.stringify(s.plan);
+  const ride = saveRide(s, { date: at(0), durationSec: 2400, km: 0, feel: 'hard' }, { now: FRI });
+  assert.equal(JSON.stringify(s.plan), plan); assert.equal(s.runs.length, 0);
+  tuneRuns(s, FRI); assert.equal(JSON.stringify(s.plan), plan);
+  assert.equal(weekStreak(s.rides, FRI), 1);
+  assert.match(heatCells(s.rides, 1, FRI)[4].label, /40 min ride/);
+  const many = { settings: {}, logs: [], rides: Array.from({ length: 5 }, () => ride) };
+  assert.deepEqual(backupDue(many, +FRI), { fresh: 5 });
+  deleteRide(s, ride.id); assert.equal(s.rides.length, 0);
 });
