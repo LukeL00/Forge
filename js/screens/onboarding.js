@@ -1,4 +1,5 @@
 import { store } from '../store.js';
+import { step as slideStep, setText } from '../motion.js';
 import { esc, icon, toast, U, wNum, fromUnit, wt, $, $$ } from '../ui.js';
 import { generatePlan, GOAL_LABEL, LIFT_LABEL, DAY_NAMES, DAY_LONG, parseISO, daysBetween, iso, addDays, epley, SPLIT_LABEL, profileE1rm } from '../engine.js';
 import { syncRuns } from '../running.js';
@@ -83,7 +84,7 @@ export const onboarding = {
   },
   mount(root) {
     if (step >= STEPS.length) return runBuild(root);
-    const rr = () => { root.innerHTML = this.render(); this.mount(root); };
+    const rr = (dir = 0) => slideStep(root, dir, () => { root.innerHTML = this.render(); this.mount(root); });
     const uOf = () => draft.units;
     $$('[data-set]', root).forEach(b => b.onclick = () => { draft[b.dataset.set] = b.dataset.val; $$(`[data-set="${b.dataset.set}"]`, root).forEach(x => x.classList.toggle('on', x === b)); });
     $$('[data-in]', root).forEach(i => i.oninput = () => {
@@ -110,17 +111,17 @@ export const onboarding = {
     $$('[data-chk]', root).forEach(i => i.onchange = () => { draft[i.dataset.chk] = i.checked; });
     $$('[data-lim]', root).forEach(b => b.onclick = () => { const x = b.dataset.lim; draft.limitations = draft.limitations.includes(x) ? draft.limitations.filter(y => y !== x) : [...draft.limitations, x]; b.classList.toggle('on'); });
     const ct = $('#clrTest', root); if (ct) ct.onclick = () => { draft.testDate = ''; rr(); };
-    const back = $('#obBack', root); if (back) back.onclick = () => { step--; rr(); };
+    const back = $('#obBack', root); if (back) back.onclick = () => { step--; rr(-1); };
     $('#obNext', root).onclick = () => {
       const err = STEPS[step].valid(); if (err) { $('#oberr', root).textContent = err; return; }
       if (step === 3 && !draft.kit.length) draft.kit = [];
-      step++; rr(); window.scrollTo(0, 0);
+      window.scrollTo(0, 0); step++; rr(1);
     };
   },
 };
 
 async function runBuild(root) {
-  for (const m of ['Analysing your strength', 'Choosing your exercises', 'Setting loads and progressions', 'Scheduling deloads']) { $('#bs', root).textContent = m; await new Promise(r => setTimeout(r, 420)); }
+  for (const m of ['Analysing your strength', 'Choosing your exercises', 'Setting loads and progressions', 'Scheduling deloads']) { setText($('#bs', root), m); await new Promise(r => setTimeout(r, 420)); }
   const st = store.get();
   const lifts = Object.fromEntries(Object.entries(draft.lifts).filter(([, l]) => l?.w > 0 && l?.r > 0));
   const profile = {

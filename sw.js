@@ -1,6 +1,6 @@
-const CACHE = 'forge-v5';
+const CACHE = 'forge-v6';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './css/app.css',
-  './js/app.js', './js/nav.js', './js/store.js', './js/engine.js', './js/exercises.js', './js/ui.js', './js/charts.js', './js/stats.js', './js/library.js', './js/paste.js', './js/running.js', './js/riding.js',
+  './js/app.js', './js/nav.js', './js/motion.js', './js/store.js', './js/engine.js', './js/exercises.js', './js/ui.js', './js/charts.js', './js/stats.js', './js/library.js', './js/paste.js', './js/running.js', './js/riding.js',
   './js/screens/onboarding.js', './js/screens/home.js', './js/screens/plan.js', './js/screens/log.js', './js/screens/paste.js', './js/screens/progress.js',
   './js/screens/explore.js', './js/screens/coach.js', './js/screens/test.js', './js/screens/profile.js', './js/screens/dumbbells.js', './js/screens/running.js', './js/screens/riding.js'];
 

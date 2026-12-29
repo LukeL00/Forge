@@ -1,6 +1,7 @@
 import { store, newId } from '../store.js';
 import { rerender, go } from '../nav.js';
 import { esc, icon, toast, confirmSheet, sheet, closeSheet, todayISO, niceDate, wt, wNum, fromUnit, U, vol, dur, typeChip, $ } from '../ui.js';
+import { genie, rise, roll } from '../motion.js';
 import { lineChart } from '../charts.js';
 import { targetLoad, startReps, lastSets, topReps, estMax, fmtTime, fmtRest, TYPE_META } from '../engine.js';
 import { EX, MUSCLES, usesDumbbells } from '../exercises.js';
@@ -141,7 +142,7 @@ function restBar() {
 function bindRest(root) {
   root.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => {
     const v = b.dataset.rt;
-    if (v === 'skip') L.rest = null; else { L.rest.until += +v * 1000; L.rest.total = Math.max(L.rest.total, Math.ceil((L.rest.until - Date.now()) / 1000)); }
+    if (v === 'skip') { genie($('.restbar', root), $('#lgClock', root)); L.rest = null; } else { L.rest.until += +v * 1000; L.rest.total = Math.max(L.rest.total, Math.ceil((L.rest.until - Date.now()) / 1000)); }
     save(); $('#restSlot', root).innerHTML = restBar(); bindRest(root);
   });
 }
@@ -153,7 +154,7 @@ function updateClock(root) {
     const left = Math.ceil((L.rest.until - Date.now()) / 1000);
     if (left <= 0) { L.rest = null; save(); beep(); toast('Rest over — next set!', 'ok'); $('#restSlot', root).innerHTML = ''; return; }
     const t = $('#rtT', root), b = $('#rtBar', root);
-    if (t) { t.textContent = fmtTime(left); b.style.width = `${left / L.rest.total * 100}%`; } else { $('#restSlot', root).innerHTML = restBar(); bindRest(root); }
+    if (t) { roll(t, fmtTime(left), fmtTime(left + 1)); b.style.width = `${left / L.rest.total * 100}%`; } else { $('#restSlot', root).innerHTML = restBar(); bindRest(root); rise($('.restbar', root)); }
   }
 }
 

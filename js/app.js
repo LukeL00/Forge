@@ -1,5 +1,6 @@
 import { store, localId, protectStorage } from './store.js';
 import { setRenderer } from './nav.js';
+import { paint, dressNav } from './motion.js';
 import { icon, setUnitsSource, toast, todayISO } from './ui.js';
 import { onboarding } from './screens/onboarding.js';
 import { home, todaysWorkout } from './screens/home.js';
@@ -30,6 +31,7 @@ const TABS = [['home', 'Home', '#/home'], ['plan', 'Plan', '#/plan'], ['explore'
 const app = document.getElementById('app');
 const nav = document.getElementById('tabs');
 nav.innerHTML = TABS.map(([k, l, h]) => `<a href="${h}" data-tab="${k}">${icon(k, 22)}<span>${l}</span></a>`).join('');
+dressNav(nav);
 setUnitsSource(() => store.get()?.profile?.units || 'kg');
 
 function match(path) {
@@ -51,7 +53,7 @@ function render() {
   if (!store.get().profile.onboarded && m.screen !== onboarding) { location.replace('#/onboarding'); return; }
   if (current?.unmount && current !== m.screen) { try { current.unmount(); } catch { /* ignore */ } }
   current = m.screen;
-  try {
+  paint(app, path, () => { try {
     app.innerHTML = m.screen.render(m.params);
     app.classList.toggle('full', !!m.screen.full);
     nav.classList.toggle('hide', m.screen.tabs === false);
@@ -60,17 +62,11 @@ function render() {
   } catch (e) {
     console.error(e);
     app.innerHTML = `<div class="card empty" style="margin-top:40px"><div class="em">😵</div><h3>Something went wrong</h3><p class="muted">${String(e.message || e).replace(/</g, '&lt;')}</p><a class="btn" href="#/home" onclick="setTimeout(()=>location.reload(),50)">Back to home</a></div>`;
-  }
+  } });
 }
-setRenderer(() => { const y = scrollY; render(); scrollTo(0, y); });
+setRenderer(render); // paint() keeps the scroll position on a redraw
 
-let lastPath = null;
-window.addEventListener('hashchange', () => {
-  const p = location.hash.split('?')[0];
-  render();
-  if (p !== lastPath && !p.startsWith('#/coach')) scrollTo(0, 0);
-  lastPath = p;
-});
+window.addEventListener('hashchange', render);
 
 // Tap-to-reveal chart tooltips
 const tip = document.createElement('div'); tip.id = 'tip'; document.body.appendChild(tip);
@@ -98,7 +94,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 store.load(localId());
 tune();
 render();
-lastPath = location.hash.split('?')[0];
 if (store.get().profile.onboarded) protectStorage();
 
 // Reminder: shown on open after the reminder time if today's run isn't done.
